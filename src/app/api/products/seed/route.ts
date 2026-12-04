@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { INITIAL_DEMO_PRODUCTS } from '@/lib/commerce/demo-store';
 
@@ -8,13 +8,15 @@ export const DEMO_PRODUCTS = INITIAL_DEMO_PRODUCTS;
  * POST /api/products/seed
  * Seed the standard demo products into the active account
  */
-export async function POST(_request: NextRequest) {
+export async function POST(_request?: Request) {
+  void _request;
   try {
     const { supabase, accountId } = await requireRole('agent');
 
     const records = DEMO_PRODUCTS.map((item) => {
       // Omit static demo ID so Postgres gen_random_uuid() handles ID assignment
-      const { id: _id, ...rest } = item;
+      const { id: _unusedId, ...rest } = item;
+      void _unusedId;
       return {
         ...rest,
         account_id: accountId,
