@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { usePresence } from "@/hooks/use-presence";
+import { useConversationPresence } from "@/hooks/use-conversation-presence";
+import { getSlaBadge } from "@/lib/inbox/routing";
 import { PresenceDot } from "@/components/presence/presence-dot";
 import { presenceLabel } from "@/lib/presence";
 import { cn } from "@/lib/utils";
@@ -165,8 +167,9 @@ export function MessageThread({
   contactPanelOpen,
   onToggleContactPanel,
 }: MessageThreadProps) {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const { getPresence, getRow, now } = usePresence();
+  const { peers, setTyping } = useConversationPresence(conversation?.id ?? null);
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
@@ -572,6 +575,15 @@ export function MessageThread({
         .eq("id", conversation.id);
 
       onStatusChange(conversation.id, status);
+
+      // Best-effort CSAT survey dispatch when closing a conversation.
+      if (status === "closed") {
+        void fetch("/api/inbox/csat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ conversation_id: conversation.id }),
+        }).catch(() => {});
+      }
     },
     [conversation, onStatusChange]
   );
@@ -853,6 +865,45 @@ export function MessageThread({
             <Clock className="h-3 w-3" />
             {sessionInfo.remaining}
           </Badge>
+
+          {/* SLA first-response countdown / breach badge */}
+          {(() => {
+            const sla = getSlaBadge(
+              conversation.sla_due_at,
+              conversation.first_agent_reply_at,
+              conversation.status,
+              now
+            );
+            if (!sla) return null;
+            return (
+              <Badge
+                variant="outline"
+                className={cn(
+                  "hidden text-[10px] font-medium tabular-nums md:inline-flex",
+                  sla.state === "breached"
+                    ? "border-red-500/40 bg-red-500/10 text-red-400"
+                    : sla.state === "warning"
+                      ? "border-amber-500/40 bg-amber-500/10 text-amber-400"
+                      : "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+                )}
+              >
+                {sla.label}
+              </Badge>
+            );
+          })()}
+
+          {/* Live agent collision detection */}
+          {peers.length > 0 && (
+            <Badge
+              variant="outline"
+              className="hidden gap-1.5 border-amber-500/40 bg-amber-500/10 text-[10px] font-medium text-amber-400 lg:inline-flex"
+            >
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400" />
+              {peers.some((p) => p.isTyping)
+                ? `${peers.find((p) => p.isTyping)?.name} typing…`
+                : `Also viewing: ${peers.map((p) => p.name).join(", ")}`}
+            </Badge>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -1080,6 +1131,13 @@ export function MessageThread({
         replyTo={replyTo}
         onClearReply={() => setReplyTo(null)}
         onNewMessage={onNewMessage}
+        cannedVars={{
+          contactName: contact.name,
+          contactPhone: contact.phone,
+          contactCompany: contact.company,
+          agentName: profile?.full_name,
+        }}
+        onTypingChange={setTyping}
       />
 
       <TemplatePicker

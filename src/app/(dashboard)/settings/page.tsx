@@ -18,6 +18,7 @@ import { FieldsAndTagsPanel } from '@/components/settings/fields-and-tags-panel'
 import { DealsSettings } from '@/components/settings/deals-settings';
 import { MembersTab } from '@/components/settings/members-tab';
 import { ApiKeysSettings } from '@/components/settings/api-keys-settings';
+import { InboxRoutingPanel } from '@/components/settings/inbox-routing-panel';
 import {
   resolveSection,
   type SettingsSection,
@@ -60,6 +61,7 @@ export default function SettingsPage() {
     billing: <BillingPanel />,
     payments: <PaymentsConfig />,
     whatsapp: <WhatsAppConfig />,
+    routing: <InboxRoutingPanel />,
     templates: <TemplateManager />,
     fields: <FieldsAndTagsPanel />,
     deals: <DealsSettings />,

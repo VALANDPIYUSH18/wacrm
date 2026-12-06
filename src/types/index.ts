@@ -156,6 +156,10 @@ export interface Conversation {
   last_message_text?: string;
   last_message_at?: string;
   unread_count: number;
+  sla_due_at?: string | null;
+  first_agent_reply_at?: string | null;
+  csat_sent_at?: string | null;
+  csat_awaiting?: boolean;
   created_at: string;
   updated_at: string;
   contact?: Contact;

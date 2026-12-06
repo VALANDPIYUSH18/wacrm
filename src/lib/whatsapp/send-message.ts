@@ -435,6 +435,18 @@ export async function sendMessageToConversation(
     })
     .eq('id', conversationId);
 
+  // Best-effort SLA clearance: stamp first_agent_reply_at the first time
+  // an agent replies. Guarded so deployments before migration 040 don't break.
+  try {
+    await db
+      .from('conversations')
+      .update({ first_agent_reply_at: new Date().toISOString() })
+      .eq('id', conversationId)
+      .is('first_agent_reply_at', null);
+  } catch {
+    // Non-fatal if migration 040 hasn't been applied yet
+  }
+
   // Pause any active Flow run for this contact — the agent stepping in
   // is the strongest "yield, human is here" signal. Best-effort.
   try {

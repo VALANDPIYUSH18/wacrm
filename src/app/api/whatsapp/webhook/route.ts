@@ -15,6 +15,7 @@ import {
 } from '@/lib/whatsapp/template-webhook'
 import { isValidStatusTransition } from '@/lib/whatsapp/status-transition'
 import { parseAdAttribution } from '@/lib/whatsapp/ads-attribution'
+import { handleInboundRoutingAndCsat } from '@/lib/inbox/webhook-ops'
 
 // The `after()` callback in POST runs within this route's max duration.
 // Inbound processing can fan out to per-media Meta verification calls, so
@@ -350,7 +351,8 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
           // inserts that need it for NOT NULL FK compliance. Always
           // the admin who saved the WhatsApp config.
           config.user_id,
-          decryptedAccessToken
+          decryptedAccessToken,
+          phoneNumberId
         )
       }
     }
@@ -583,7 +585,8 @@ async function processMessage(
   // (contacts, conversations). Always the admin who saved the
   // WhatsApp config; the choice is arbitrary post-017 but stable.
   configOwnerUserId: string,
-  accessToken: string
+  accessToken: string,
+  phoneNumberId?: string
 ) {
   const senderPhone = normalizePhone(message.from)
   const contactName = contact.profile.name
@@ -796,6 +799,19 @@ async function processMessage(
   // trigger installed in migration 003).
   await flagBroadcastReplyIfAny(accountId, contactRecord.id)
 
+  // Phase 1 Inbox Ops: capture pending CSAT rating, auto-assign unassigned
+  // chats, stamp first-response SLA due time, and send Business Hours OOO.
+  const inboundText = contentText ?? message.text?.body ?? ''
+  const { csatCaptured } = await handleInboundRoutingAndCsat({
+    admin: supabaseAdmin(),
+    accountId,
+    conversation,
+    contact: contactRecord,
+    inboundText,
+    phoneNumberId,
+    accessToken,
+  })
+
   // ============================================================
   // Flow runner dispatch.
   //
@@ -842,7 +858,6 @@ async function processMessage(
   // message all exist before any step — including send_message — runs.
   // Fire-and-forget: a slow or failing automation must not block the
   // webhook's 200 OK response to Meta.
-  const inboundText = contentText ?? message.text?.body ?? ''
   const automationTriggers: (
     | 'new_contact_created'
     | 'first_inbound_message'
@@ -879,7 +894,7 @@ async function processMessage(
   // the account has enabled it. Awaited inside `after()` (same reason as
   // the webhook dispatch below); `dispatchInboundToAiReply` owns its
   // eligibility gates + try/catch and never throws.
-  if (!flowConsumed && !interactiveReplyId && inboundText.trim()) {
+  if (!csatCaptured && !flowConsumed && !interactiveReplyId && inboundText.trim()) {
     await dispatchInboundToAiReply({
       accountId,
       conversationId: conversation.id,

@@ -7,6 +7,7 @@ import {
   matchesContactFilters,
   normalizeConversations,
 } from "@/lib/inbox/conversations";
+import { getSlaBadge } from "@/lib/inbox/routing";
 import { cn } from "@/lib/utils";
 import type { Conversation, ConversationStatus, Tag } from "@/types";
 import { Search, ChevronDown, X } from "lucide-react";
@@ -501,6 +502,26 @@ function ConversationItem({
             {conversation.last_message_text || "No messages yet"}
           </p>
           <div className="flex shrink-0 items-center gap-1.5">
+            {(() => {
+              const sla = getSlaBadge(
+                conversation.sla_due_at,
+                conversation.first_agent_reply_at,
+                conversation.status
+              );
+              if (!sla || sla.state === "ok") return null;
+              return (
+                <span
+                  className={cn(
+                    "rounded px-1 py-0.5 text-[9px] font-semibold tabular-nums",
+                    sla.state === "breached"
+                      ? "bg-red-500/15 text-red-400"
+                      : "bg-amber-500/15 text-amber-400"
+                  )}
+                >
+                  {sla.label}
+                </span>
+              );
+            })()}
             {conversation.unread_count > 0 && (
               <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
                 {conversation.unread_count}

@@ -20,7 +20,14 @@ import {
   Loader2,
   Sparkles,
   CreditCard,
+  Zap,
 } from "lucide-react";
+import {
+  filterCannedReplies,
+  renderCannedReply,
+  type CannedReply,
+  type CannedReplyVariables,
+} from "@/lib/inbox/canned-replies";
 import { Button } from "@/components/ui/button";
 import { GatedButton } from "@/components/ui/gated-button";
 import {
@@ -103,6 +110,10 @@ interface MessageComposerProps {
   replyTo?: ReplyDraft | null;
   onClearReply?: () => void;
   onNewMessage?: (msg: Message) => void;
+  /** Optional contact/agent vars for `/` canned-reply variable interpolation. */
+  cannedVars?: CannedReplyVariables;
+  /** Optional live typing callback for agent collision detection. */
+  onTypingChange?: (isTyping: boolean) => void;
 }
 
 function formatDuration(seconds: number): string {
@@ -125,11 +136,17 @@ export function MessageComposer({
   replyTo,
   onClearReply,
   onNewMessage,
+  cannedVars,
+  onTypingChange,
 }: MessageComposerProps) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [drafting, setDrafting] = useState(false);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [cannedReplies, setCannedReplies] = useState<CannedReply[]>([]);
+  const [cannedPickerForce, setCannedPickerForce] = useState(false);
+  const [cannedIndex, setCannedIndex] = useState(0);
+  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Media attachment state. `draft` holds an uploaded-but-not-yet-sent
@@ -176,12 +193,30 @@ export function MessageComposer({
     }
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/inbox/canned-replies")
+      .then((r) => r.json())
+      .then((d) => {
+        if (!cancelled && Array.isArray(d.replies)) {
+          setCannedReplies(d.replies);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Tear down any live recording + timer on unmount so a mid-record
   // navigation doesn't leak the mic, and GC a staged-but-unsent
   // attachment so it doesn't orphan in the bucket.
   useEffect(() => {
     return () => {
       clearTimer();
+      if (typingTimeoutRef.current !== null) {
+        clearTimeout(typingTimeoutRef.current);
+      }
       cancelledRef.current = true;
       // stop() releases the mic stream + audio context inside opus-recorder.
       void recorderRef.current?.stop().catch(() => {});
@@ -197,38 +232,117 @@ export function MessageComposer({
     el.style.height = `${Math.min(el.scrollHeight, 96)}px`;
   }, []);
 
+  const slashMode = text.startsWith("/") && !text.includes("\n") && !inputsDisabled;
+  const cannedPickerOpen = !inputsDisabled && (slashMode || cannedPickerForce);
+  const cannedQuery = slashMode ? text.slice(1) : "";
+  const matchingCanned = filterCannedReplies(cannedReplies, cannedQuery);
+  const safeCannedIndex =
+    matchingCanned.length > 0 ? Math.min(cannedIndex, matchingCanned.length - 1) : 0;
+
+  const insertCannedReply = useCallback(
+    (reply: CannedReply) => {
+      const rendered = renderCannedReply(reply.content, cannedVars);
+      setText(rendered);
+      setCannedPickerForce(false);
+      setCannedIndex(0);
+      requestAnimationFrame(() => {
+        adjustHeight();
+        const el = textareaRef.current;
+        if (el) {
+          el.focus();
+          el.setSelectionRange(rendered.length, rendered.length);
+        }
+      });
+    },
+    [cannedVars, adjustHeight]
+  );
+
   const handleSend = useCallback(async () => {
     const trimmed = text.trim();
     if (!trimmed || sending || sessionExpired) return;
 
     setSending(true);
     try {
+      if (typingTimeoutRef.current !== null) {
+        clearTimeout(typingTimeoutRef.current);
+        typingTimeoutRef.current = null;
+      }
+      onTypingChange?.(false);
       onSend(trimmed, replyTo?.id);
       setText("");
+      setCannedPickerForce(false);
       if (textareaRef.current) {
         textareaRef.current.style.height = "auto";
       }
     } finally {
       setSending(false);
     }
-  }, [text, sending, sessionExpired, onSend, replyTo?.id]);
+  }, [text, sending, sessionExpired, onSend, replyTo?.id, onTypingChange]);
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLTextAreaElement>) => {
+      if (cannedPickerOpen && matchingCanned.length > 0) {
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          setCannedIndex((prev) => (prev + 1) % matchingCanned.length);
+          return;
+        }
+        if (e.key === "ArrowUp") {
+          e.preventDefault();
+          setCannedIndex(
+            (prev) => (prev - 1 + matchingCanned.length) % matchingCanned.length
+          );
+          return;
+        }
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          insertCannedReply(matchingCanned[safeCannedIndex]);
+          return;
+        }
+        if (e.key === "Escape") {
+          e.preventDefault();
+          setCannedPickerForce(false);
+          if (slashMode) setText("");
+          return;
+        }
+      }
+
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
         handleSend();
       }
     },
-    [handleSend]
+    [
+      cannedPickerOpen,
+      matchingCanned,
+      safeCannedIndex,
+      insertCannedReply,
+      slashMode,
+      handleSend,
+    ]
   );
 
   const handleChange = useCallback(
     (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-      setText(e.target.value);
+      const nextVal = e.target.value;
+      setText(nextVal);
+      setCannedIndex(0);
       adjustHeight();
+
+      if (onTypingChange) {
+        const hasContent = nextVal.trim().length > 0;
+        onTypingChange(hasContent);
+        if (typingTimeoutRef.current !== null) {
+          clearTimeout(typingTimeoutRef.current);
+        }
+        if (hasContent) {
+          typingTimeoutRef.current = setTimeout(() => {
+            onTypingChange(false);
+          }, 2500);
+        }
+      }
     },
-    [adjustHeight]
+    [adjustHeight, onTypingChange]
   );
 
   // Ask the AI assistant for a suggested reply and drop it into the
@@ -592,6 +706,22 @@ export function MessageComposer({
             size="sm"
             canAct={!readOnly}
             gateReason="send messages"
+            disabled={inputsDisabled}
+            title={readOnly ? undefined : "Canned quick replies (type /)"}
+            className={cn(
+              "h-9 w-9 shrink-0 p-0 text-muted-foreground hover:text-primary",
+              cannedPickerOpen && "bg-primary/10 text-primary"
+            )}
+            onClick={() => setCannedPickerForce((prev) => !prev)}
+          >
+            <Zap className="h-4 w-4" />
+          </GatedButton>
+
+          <GatedButton
+            variant="ghost"
+            size="sm"
+            canAct={!readOnly}
+            gateReason="send messages"
             disabled={drafting}
             title={readOnly ? undefined : "Draft a reply with AI"}
             className="h-9 w-9 shrink-0 p-0 text-muted-foreground hover:text-primary"
@@ -604,29 +734,76 @@ export function MessageComposer({
             )}
           </GatedButton>
 
-          <textarea
-            ref={textareaRef}
-            value={text}
-            onChange={handleChange}
-            onKeyDown={handleKeyDown}
-            placeholder={
-              readOnly
-                ? "Read-only — viewers can browse but not reply"
-                : sessionExpired
-                  ? "Session expired - use a template"
-                  : "Type a message... (Shift+Enter for new line)"
-            }
-            disabled={sessionExpired || readOnly}
-            rows={1}
-            // Textarea keeps its own inline title — the GatedButton
-            // wrapping pattern doesn't apply to non-button inputs.
-            // The placeholder text also surfaces the read-only state.
-            title={readOnly ? "Read-only — your role can't send messages" : undefined}
-            className={cn(
-              "flex-1 resize-none rounded-xl border border-border bg-muted px-4 py-2.5 text-sm text-foreground placeholder-muted-foreground outline-none transition-colors focus:border-primary/50",
-              (sessionExpired || readOnly) && "cursor-not-allowed opacity-50"
+          <div className="relative flex flex-1 items-end">
+            {cannedPickerOpen && (
+              <div className="surface-elevated absolute right-0 bottom-full left-0 z-30 mb-2 max-h-60 overflow-y-auto rounded-xl bg-popover p-1.5 shadow-xl">
+                <div className="flex items-center justify-between px-2.5 py-1 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+                  <span>Quick Replies ({matchingCanned.length})</span>
+                  <button
+                    type="button"
+                    onClick={() => setCannedPickerForce(false)}
+                    className="hover:text-foreground"
+                  >
+                    Esc
+                  </button>
+                </div>
+                {matchingCanned.length === 0 ? (
+                  <p className="px-2.5 py-4 text-center text-xs text-muted-foreground">
+                    {cannedReplies.length === 0
+                      ? "No saved replies yet — add snippets in Settings → Inbox & Routing."
+                      : "No snippets match that shortcut."}
+                  </p>
+                ) : (
+                  matchingCanned.map((reply, idx) => (
+                    <button
+                      key={reply.id}
+                      type="button"
+                      onMouseEnter={() => setCannedIndex(idx)}
+                      onClick={() => insertCannedReply(reply)}
+                      className={cn(
+                        "flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors",
+                        idx === safeCannedIndex
+                          ? "bg-primary/12 text-foreground"
+                          : "hover:bg-muted/60"
+                      )}
+                    >
+                      <span className="mt-0.5 shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary">
+                        /{reply.shortcut}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-xs font-medium text-foreground">
+                          {reply.title}
+                        </span>
+                        <span className="block truncate text-[11px] text-muted-foreground">
+                          {reply.content}
+                        </span>
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
             )}
-          />
+            <textarea
+              ref={textareaRef}
+              value={text}
+              onChange={handleChange}
+              onKeyDown={handleKeyDown}
+              placeholder={
+                readOnly
+                  ? "Read-only — viewers can browse but not reply"
+                  : sessionExpired
+                    ? "Session expired - use a template"
+                    : "Type a message or / for quick replies... (Shift+Enter for new line)"
+              }
+              disabled={sessionExpired || readOnly}
+              rows={1}
+              title={readOnly ? "Read-only — your role can't send messages" : undefined}
+              className={cn(
+                "w-full resize-none rounded-xl border border-border bg-muted px-4 py-2.5 text-sm text-foreground placeholder-muted-foreground outline-none transition-colors focus:border-primary/50",
+                (sessionExpired || readOnly) && "cursor-not-allowed opacity-50"
+              )}
+            />
+          </div>
 
           <GatedButton
             size="sm"

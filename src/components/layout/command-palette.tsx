@@ -172,6 +172,15 @@ export function CommandPalette() {
         keywords: 'config api keys team members',
       },
       {
+        id: 'nav-routing',
+        label: 'Inbox & Routing Settings',
+        hint: 'Canned replies (/), auto-assign, SLA & CSAT',
+        group: 'Navigation',
+        icon: Settings,
+        action: () => navigate('/settings?tab=routing'),
+        keywords: 'canned quick replies sla business hours round robin csat',
+      },
+      {
         id: 'nav-help',
         label: 'Help & Guides',
         hint: 'Documentation & setup guide',
