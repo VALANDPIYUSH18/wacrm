@@ -3,10 +3,12 @@ import { stripe } from '@/lib/stripe/client';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
 import type Stripe from 'stripe';
 
-const supabaseAdmin = createAdminClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+function getSupabaseAdmin() {
+  return createAdminClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  );
+}
 
 export async function POST(req: NextRequest) {
   if (!stripe) {
@@ -73,6 +75,7 @@ export async function POST(req: NextRequest) {
 }
 
 async function handleSubscriptionUpdate(subscription: Stripe.Subscription) {
+  const supabaseAdmin = getSupabaseAdmin();
   const accountId = subscription.metadata?.accountId;
   const planTier = subscription.metadata?.planTier || 'starter';
   const customerId = subscription.customer as string;

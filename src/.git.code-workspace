@@ -24,5 +24,8 @@
 		{
 			"path": "../supabase"
 		}
-	]
+	],
+	"settings": {
+		"liveServer.settings.multiRootWorkspaceName": ".git"
+	}
 }

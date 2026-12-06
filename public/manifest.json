@@ -1,0 +1,15 @@
+{
+  "name": "WACRM WhatsApp Business Suite",
+  "short_name": "WACRM",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#10b981",
+  "icons": [
+    {
+      "src": "/next.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}

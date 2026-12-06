@@ -1,7 +1,7 @@
 import { NextResponse, after } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption'
-import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api'
+import { getMediaUrl } from '@/lib/whatsapp/meta-api'
 import { normalizePhone } from '@/lib/whatsapp/phone-utils'
 import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe'
 import { verifyMetaWebhookSignature } from '@/lib/whatsapp/webhook-signature'
@@ -14,6 +14,7 @@ import {
   isTemplateWebhookField,
 } from '@/lib/whatsapp/template-webhook'
 import { isValidStatusTransition } from '@/lib/whatsapp/status-transition'
+import { parseAdAttribution } from '@/lib/whatsapp/ads-attribution'
 
 // The `after()` callback in POST runs within this route's max duration.
 // Inbound processing can fan out to per-media Meta verification calls, so
@@ -34,9 +35,18 @@ function supabaseAdmin() {
   return _adminClient
 }
 
+interface CachedConfig {
+  id: string
+  account_id: string
+  user_id: string
+  phone_number_id: string
+  waba_id?: string | null
+  access_token: string
+}
+
 // In-memory short-TTL cache for whatsapp_config lookups to absorb webhook bursts
 // shortcut: in-memory cache per instance, 60s TTL is adequate for serverless instances
-const configCache = new Map<string, { config: any; expiresAt: number }>()
+const configCache = new Map<string, { config: CachedConfig; expiresAt: number }>()
 const CONFIG_CACHE_TTL_MS = 60_000
 
 async function getCachedWhatsAppConfig(phoneNumberId: string) {
@@ -109,6 +119,22 @@ interface WhatsAppMessage {
   }
   /** Present when the customer swipe-replies to one of our messages. */
   context?: { id: string }
+  /** Present when the customer arrives via a Click-to-WhatsApp ad or post. */
+  referral?: {
+    source_id?: string
+    source_type?: string
+    source_url?: string
+    headline?: string
+    body?: string
+    media_type?: string
+    image_url?: string
+    video_url?: string
+    thumbnail_url?: string
+    ctwa_clid?: string
+    welcome_message?: {
+      text?: string
+    }
+  }
 }
 
 interface WhatsAppWebhookEntry {
@@ -149,6 +175,14 @@ export async function GET(request: Request) {
         { error: 'Missing verification parameters' },
         { status: 400 }
       )
+    }
+
+    // Also accept environment variable verify token fallback
+    if (process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN && process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN === verifyToken) {
+      return new Response(challenge, {
+        status: 200,
+        headers: { 'Content-Type': 'text/plain' },
+      })
     }
 
     // Fetch all whatsapp configs to check verify tokens
@@ -572,6 +606,62 @@ async function processMessage(
   )
   if (!convResult) return
   const conversation = convResult.conversation
+
+  // Parse and persist WhatsApp Ads attribution if present
+  const attribution = parseAdAttribution(message)
+  const hasAttribution = Boolean(
+    attribution.sourceId ||
+    attribution.sourceType ||
+    attribution.sourceUrl ||
+    attribution.headline ||
+    attribution.body ||
+    attribution.mediaType ||
+    attribution.imageUrl ||
+    attribution.videoUrl ||
+    attribution.thumbnailUrl ||
+    attribution.ctwaClid ||
+    attribution.welcomeMessageText
+  )
+
+  if (hasAttribution) {
+    if (!contactRecord.ad_source_id && attribution.sourceId) {
+      await supabaseAdmin()
+        .from('contacts')
+        .update({
+          ad_source_id: attribution.sourceId,
+          ad_source_type: attribution.sourceType,
+          ad_source_url: attribution.sourceUrl,
+          ad_headline: attribution.headline,
+          ad_body: attribution.body,
+          ad_media_type: attribution.mediaType,
+          ad_image_url: attribution.imageUrl,
+          ad_video_url: attribution.videoUrl,
+          ad_thumbnail_url: attribution.thumbnailUrl,
+          ad_ctwa_clid: attribution.ctwaClid,
+          ad_welcome_message_text: attribution.welcomeMessageText,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', contactRecord.id)
+    }
+
+    await supabaseAdmin()
+      .from('conversations')
+      .update({
+        ad_source_id: attribution.sourceId,
+        ad_source_type: attribution.sourceType,
+        ad_source_url: attribution.sourceUrl,
+        ad_headline: attribution.headline,
+        ad_body: attribution.body,
+        ad_media_type: attribution.mediaType,
+        ad_image_url: attribution.imageUrl,
+        ad_video_url: attribution.videoUrl,
+        ad_thumbnail_url: attribution.thumbnailUrl,
+        ad_ctwa_clid: attribution.ctwaClid,
+        ad_welcome_message_text: attribution.welcomeMessageText,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', conversation.id)
+  }
 
   // Emit conversation.created as soon as the thread is opened — BEFORE
   // the reaction short-circuit below — so a conversation first opened by

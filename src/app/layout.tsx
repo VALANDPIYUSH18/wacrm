@@ -24,6 +24,7 @@ export const metadata: Metadata = {
     template: "%s — wacrm",
   },
   description: "Self-hostable CRM template for WhatsApp.",
+  manifest: "/manifest.json",
   robots: {
     index: false,
     follow: false,

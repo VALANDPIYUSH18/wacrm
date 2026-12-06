@@ -48,6 +48,7 @@ describe('Phase 4: Payment Webhook Security & Signatures', () => {
     const sig = crypto.createHmac('sha256', secret).update(payload).digest('hex');
 
     // Inside window
+    expect(sig).toBeDefined();
     expect(Math.abs(Math.floor(Date.now() / 1000) - now)).toBeLessThanOrEqual(300);
 
     // Replay attack after 400s

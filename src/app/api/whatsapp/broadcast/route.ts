@@ -1,18 +1,18 @@
 import { NextResponse, after } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { supabaseAdmin } from '@/lib/automations/admin-client'
-import type { SendTimeParams } from '@/lib/whatsapp/template-send-builder'
+import { createClient } from '../../../../lib/supabase/server'
+import { supabaseAdmin } from '../../../../lib/automations/admin-client'
+import type { SendTimeParams } from '../../../../lib/whatsapp/template-send-builder'
 import {
   checkRateLimit,
   rateLimitResponse,
   RATE_LIMITS,
-} from '@/lib/rate-limit'
+} from '../../../../lib/rate-limit'
 import {
   createBroadcast,
   deliverBroadcast,
   BroadcastError,
   type BroadcastRecipientInput,
-} from '@/lib/whatsapp/broadcast-core'
+} from '../../../../lib/whatsapp/broadcast-core'
 
 export const maxDuration = 60
 

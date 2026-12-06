@@ -42,10 +42,13 @@ export function FirstTimeOnboardingModal() {
 
   useEffect(() => {
     // Show only if user has never completed or dismissed the first-time modal
-    const completed = localStorage.getItem('wacrm_ft_onboarding_completed');
-    if (!completed) {
-      setOpen(true);
-    }
+    const timer = setTimeout(() => {
+      const completed = localStorage.getItem('wacrm_ft_onboarding_completed');
+      if (!completed) {
+        setOpen(true);
+      }
+    }, 0);
+    return () => clearTimeout(timer);
   }, []);
 
   const handleFinish = () => {

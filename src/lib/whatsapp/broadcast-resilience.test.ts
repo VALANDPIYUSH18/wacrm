@@ -3,7 +3,7 @@ import { createBroadcast, BroadcastError } from './broadcast-core';
 
 describe('Phase 5: Broadcast Resilience & Rate-Limit Protection', () => {
   it('validates input and throws BroadcastError for empty or invalid broadcast payloads', async () => {
-    const mockDb = {} as any;
+    const mockDb = {} as unknown as Parameters<typeof createBroadcast>[0];
 
     await expect(
       createBroadcast(mockDb, 'acc-1', 'user-1', {

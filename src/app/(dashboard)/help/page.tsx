@@ -29,6 +29,7 @@ import {
   Car,
   Briefcase,
   Search,
+  Video,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -77,7 +78,7 @@ export default function HelpCenterPage() {
 
       {/* Main Tabs */}
       <Tabs defaultValue="onboarding" className="w-full space-y-6">
-        <TabsList className="grid w-full grid-cols-2 md:grid-cols-4 h-auto p-1 bg-muted/60">
+        <TabsList className="grid w-full grid-cols-2 md:grid-cols-5 h-auto p-1 bg-muted/60">
           <TabsTrigger value="onboarding" className="flex items-center gap-2 py-2.5">
             <Rocket className="h-4 w-4" />
             <span>0-to-Live Onboarding</span>
@@ -85,6 +86,10 @@ export default function HelpCenterPage() {
           <TabsTrigger value="features" className="flex items-center gap-2 py-2.5">
             <Layers className="h-4 w-4" />
             <span>Feature Manuals</span>
+          </TabsTrigger>
+          <TabsTrigger value="videos" className="flex items-center gap-2 py-2.5">
+            <Video className="h-4 w-4" />
+            <span>Video & Graphics</span>
           </TabsTrigger>
           <TabsTrigger value="meta" className="flex items-center gap-2 py-2.5">
             <ShieldCheck className="h-4 w-4" />
@@ -95,6 +100,123 @@ export default function HelpCenterPage() {
             <span>Industry Playbooks</span>
           </TabsTrigger>
         </TabsList>
+
+        {/* ========================================================= */}
+        {/* TAB 3.5: VIDEO WALKTHROUGHS & GRAPHICS                    */}
+        {/* ========================================================= */}
+        <TabsContent value="videos" className="space-y-6">
+          <div className="grid gap-6 md:grid-cols-2">
+            {/* Video Walkthrough 1 */}
+            <Card className="overflow-hidden">
+              <div className="bg-muted/80 aspect-video flex flex-col items-center justify-center p-6 text-center border-b">
+                <div className="h-14 w-14 rounded-full bg-primary/20 flex items-center justify-center text-primary mb-3 shadow-sm">
+                  <Video className="h-7 w-7" />
+                </div>
+                <h3 className="font-semibold text-foreground">WACRM System Overview & Shared Inbox Walkthrough</h3>
+                <p className="text-xs text-muted-foreground mt-1 max-w-sm">
+                  Learn how agents manage real-time WhatsApp chats, assign tags, send template messages, and generate payment links.
+                </p>
+                <div className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-primary bg-primary/10 px-3 py-1 rounded-full">
+                  <span>Duration: 4m 30s</span>
+                </div>
+              </div>
+              <CardHeader>
+                <CardTitle className="text-base">Module 1: Shared Inbox & Chat Management</CardTitle>
+                <CardDescription>Step-by-step video guide for multi-agent support workflows.</CardDescription>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground space-y-2">
+                <p>• <strong>Key Takeaway:</strong> Real-time message streaming via Supabase Websockets.</p>
+                <p>• <strong>User Action:</strong> Navigate to <Link href="/inbox" className="text-primary underline">/inbox</Link> to start handling customer chats.</p>
+              </CardContent>
+            </Card>
+
+            {/* Video Walkthrough 2 */}
+            <Card className="overflow-hidden">
+              <div className="bg-muted/80 aspect-video flex flex-col items-center justify-center p-6 text-center border-b">
+                <div className="h-14 w-14 rounded-full bg-primary/20 flex items-center justify-center text-primary mb-3 shadow-sm">
+                  <Video className="h-7 w-7" />
+                </div>
+                <h3 className="font-semibold text-foreground">Click-to-WhatsApp Ads Attribution & Analytics</h3>
+                <p className="text-xs text-muted-foreground mt-1 max-w-sm">
+                  Track first-touch ad sources, campaign referrals, and conversion performance automatically from Facebook/Instagram ads.
+                </p>
+                <div className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-primary bg-primary/10 px-3 py-1 rounded-full">
+                  <span>Duration: 3m 15s</span>
+                </div>
+              </div>
+              <CardHeader>
+                <CardTitle className="text-base">Module 2: Ad Attribution & Pipelines</CardTitle>
+                <CardDescription>Master lead tracking from Meta ads to closed pipeline deals.</CardDescription>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground space-y-2">
+                <p>• <strong>Key Takeaway:</strong> Automatic extraction of `source_id`, `headline`, and `ctwa_clid`.</p>
+                <p>• <strong>User Action:</strong> View attributed leads in <Link href="/contacts" className="text-primary underline">/contacts</Link>.</p>
+              </CardContent>
+            </Card>
+
+            {/* Graphic Workflow Card 1 */}
+            <Card className="overflow-hidden">
+              <div className="bg-muted/40 p-6 border-b space-y-3 font-mono text-xs">
+                <div className="text-foreground font-bold tracking-wider uppercase text-[11px] text-primary">Workflow Architecture: 4-Eyes Approvals</div>
+                <div className="rounded-lg bg-background p-3 border space-y-2 text-muted-foreground shadow-sm">
+                  <div className="flex items-center justify-between">
+                    <span>1. Agent Requests Override</span>
+                    <Badge variant="outline" className="text-[10px]">Submitted</Badge>
+                  </div>
+                  <div className="text-center text-primary">↓</div>
+                  <div className="flex items-center justify-between">
+                    <span>2. Manager Review (<span className="text-emerald-500 font-semibold">4-Eyes Check</span>)</span>
+                    <Badge variant="outline" className="text-[10px]">Pending</Badge>
+                  </div>
+                  <div className="text-center text-primary">↓</div>
+                  <div className="flex items-center justify-between">
+                    <span>3. Audit Log & Order Execution</span>
+                    <Badge className="text-[10px] bg-emerald-500/10 text-emerald-500 border-emerald-500/20">Approved</Badge>
+                  </div>
+                </div>
+              </div>
+              <CardHeader>
+                <CardTitle className="text-base">Module 3: Manager Approvals & Governance</CardTitle>
+                <CardDescription>Visual architecture for separation of financial duties.</CardDescription>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground space-y-2">
+                <p>• <strong>Key Takeaway:</strong> Prevents self-approval of discounts, refunds, and bulk broadcasts.</p>
+                <p>• <strong>User Action:</strong> Review pending requests at <Link href="/approvals" className="text-primary underline">/approvals</Link>.</p>
+              </CardContent>
+            </Card>
+
+            {/* Graphic Workflow Card 2 */}
+            <Card className="overflow-hidden">
+              <div className="bg-muted/40 p-6 border-b space-y-3 font-mono text-xs">
+                <div className="text-foreground font-bold tracking-wider uppercase text-[11px] text-primary">Workflow Architecture: Broadcasts & Flows</div>
+                <div className="rounded-lg bg-background p-3 border space-y-2 text-muted-foreground shadow-sm">
+                  <div className="flex items-center justify-between">
+                    <span>1. Target Audience Selection</span>
+                    <Badge variant="outline" className="text-[10px]">Contacts</Badge>
+                  </div>
+                  <div className="text-center text-primary">↓</div>
+                  <div className="flex items-center justify-between">
+                    <span>2. Meta-Approved Template Dispatch</span>
+                    <Badge variant="outline" className="text-[10px]">Cloud API</Badge>
+                  </div>
+                  <div className="text-center text-primary">↓</div>
+                  <div className="flex items-center justify-between">
+                    <span>3. Realtime Status & Reply Trigger</span>
+                    <Badge className="text-[10px] bg-primary/10 text-primary border-primary/20">Read / Replied</Badge>
+                  </div>
+                </div>
+              </div>
+              <CardHeader>
+                <CardTitle className="text-base">Module 4: Broadcasts & Automations</CardTitle>
+                <CardDescription>Visual architecture for campaign delivery and bot routing.</CardDescription>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground space-y-2">
+                <p>• <strong>Key Takeaway:</strong> Automated status tracking (sent, delivered, read, replied).</p>
+                <p>• <strong>User Action:</strong> Launch campaigns at <Link href="/broadcasts" className="text-primary underline">/broadcasts</Link>.</p>
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
 
         {/* ========================================================= */}
         {/* TAB 1: 0-TO-LIVE ONBOARDING GUIDE                         */}

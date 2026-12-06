@@ -4,6 +4,33 @@ import { NextResponse, type NextRequest } from 'next/server'
 export async function middleware(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request })
 
+  const pathname = request.nextUrl.pathname
+
+  const isAuthPage = pathname === '/login' || pathname === '/signup' || pathname === '/forgot-password'
+  const protectedPaths = [
+    '/dashboard',
+    '/inbox',
+    '/contacts',
+    '/pipelines',
+    '/broadcasts',
+    '/automations',
+    '/flows',
+    '/agents',
+    '/approvals',
+    '/inventory',
+    '/products',
+    '/notifications',
+    '/admin',
+    '/settings',
+    '/help',
+  ]
+  const isProtectedPath = protectedPaths.some(path => pathname.startsWith(path))
+  const isProtectedApi = pathname.startsWith('/api/whatsapp/') && !pathname.includes('/webhook')
+
+  if (!isAuthPage && !isProtectedPath && !isProtectedApi) {
+    return supabaseResponse
+  }
+
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -70,24 +97,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // Protected pages - redirect to login if not authenticated
-  const protectedPaths = [
-    '/dashboard',
-    '/inbox',
-    '/contacts',
-    '/pipelines',
-    '/broadcasts',
-    '/automations',
-    '/flows',
-    '/agents',
-    '/approvals',
-    '/inventory',
-    '/products',
-    '/notifications',
-    '/admin',
-    '/settings',
-    '/help',
-  ]
-  if (!user && protectedPaths.some(path => request.nextUrl.pathname.startsWith(path))) {
+  if (!user && isProtectedPath) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
     return withRefreshedCookies(NextResponse.redirect(url))

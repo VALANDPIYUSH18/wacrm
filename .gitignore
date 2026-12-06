@@ -42,3 +42,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# supabase cli local state
+supabase/.temp/
+
+# Visual Studio / .NET build artifacts (ornate-recovery)
+.vs/
+ornate-recovery/*/bin/
+ornate-recovery/*/obj/
+
