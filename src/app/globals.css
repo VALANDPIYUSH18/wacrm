@@ -222,9 +222,34 @@ html[data-theme="rose"] {
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased selection:bg-primary/20 selection:text-foreground;
   }
   html {
     @apply font-sans;
   }
+}
+
+/* Sleek Linear/Attio-inspired subtle scrollbar & elevated surface helpers */
+@layer utilities {
+  .surface-elevated {
+    @apply border border-border/80 bg-card shadow-[0_1px_2px_0_rgb(0_0_0/0.06)] dark:shadow-[0_1px_0_0_rgb(255_255_255/0.04)_inset,0_4px_16px_-4px_rgb(0_0_0/0.35)];
+  }
+  .surface-interactive {
+    @apply transition-all duration-150 hover:border-primary/40 hover:bg-card-2;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: oklch(0.5 0.01 260 / 0.25);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: oklch(0.5 0.01 260 / 0.45);
 }

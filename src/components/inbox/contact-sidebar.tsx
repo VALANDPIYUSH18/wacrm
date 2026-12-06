@@ -127,48 +127,48 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
   const initials = displayName.charAt(0).toUpperCase();
 
   return (
-    <div className="flex h-full w-70 flex-col border-l border-border bg-card">
+    <div className="flex h-full w-72 flex-col border-l border-border/80 bg-card/95">
       <ScrollArea className="flex-1">
         <div className="p-4">
           {/* Contact Info */}
-          <div className="flex flex-col items-center text-center">
-            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted text-lg font-semibold text-foreground">
+          <div className="flex flex-col items-center rounded-xl border border-border/70 bg-muted/30 p-4 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-full border border-primary/25 bg-primary/15 text-lg font-semibold text-primary">
               {contact.avatar_url ? (
                 <img
                   src={contact.avatar_url}
                   alt={displayName}
-                  className="h-16 w-16 rounded-full object-cover"
+                  className="h-14 w-14 rounded-full object-cover"
                 />
               ) : (
                 initials
               )}
             </div>
-            <h3 className="mt-3 text-sm font-semibold text-foreground">
+            <h3 className="mt-2.5 text-sm font-semibold tracking-tight text-foreground">
               {displayName}
             </h3>
             {contact.company && (
-              <p className="text-xs text-muted-foreground">{contact.company}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{contact.company}</p>
             )}
           </div>
 
-          {/* Phone */}
-          <div className="mt-4 space-y-2">
+          {/* Phone & Email */}
+          <div className="mt-3 space-y-1.5">
             <button
               onClick={handleCopyPhone}
-              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted"
+              className="flex w-full items-center gap-2 rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs font-mono text-foreground transition-colors hover:border-primary/40 hover:bg-muted"
             >
-              <Phone className="h-4 w-4 text-muted-foreground" />
-              <span className="flex-1 text-left">{contact.phone}</span>
+              <Phone className="h-3.5 w-3.5 text-muted-foreground" />
+              <span className="flex-1 truncate text-left">{contact.phone}</span>
               {copied ? (
-                <Check className="h-3 w-3 text-primary" />
+                <Check className="h-3.5 w-3.5 text-primary" />
               ) : (
-                <Copy className="h-3 w-3 text-muted-foreground" />
+                <Copy className="h-3.5 w-3.5 text-muted-foreground" />
               )}
             </button>
 
             {contact.email && (
-              <div className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground">
-                <Mail className="h-4 w-4 text-muted-foreground" />
+              <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
+                <Mail className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                 <span className="truncate">{contact.email}</span>
               </div>
             )}

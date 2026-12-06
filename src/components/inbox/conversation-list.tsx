@@ -218,17 +218,36 @@ export function ConversationList({
     // w-full on mobile so the list occupies the whole viewport when it's
     // the single pane showing; fixed 320px on desktop where it shares the
     // row with the thread + contact sidebar.
-    <div className="flex h-full w-full flex-col border-r border-border bg-card lg:w-80">
+    <div className="flex h-full w-full flex-col border-r border-border/80 bg-card/95 lg:w-84">
       {/* Search + Filter */}
-      <div className="space-y-2 border-b border-border p-3">
+      <div className="space-y-2.5 border-b border-border/80 p-3">
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={search}
             onChange={handleSearchChange}
             placeholder="Search conversations..."
-            className="border-border bg-muted pl-9 text-sm text-foreground placeholder-muted-foreground focus:border-primary/50"
+            className="h-9 rounded-lg border-border/80 bg-muted/60 pl-8.5 text-sm text-foreground placeholder-muted-foreground focus:border-primary/50"
           />
+        </div>
+
+        {/* Quick status pills */}
+        <div className="flex items-center gap-1 rounded-lg bg-muted/50 p-0.5">
+          {FILTER_OPTIONS.slice(0, 4).map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => setFilter(opt.value)}
+              className={cn(
+                "flex-1 rounded-md px-2 py-1 text-[11px] font-medium transition-all",
+                filter === opt.value
+                  ? "bg-background text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {opt.label}
+            </button>
+          ))}
         </div>
 
         <div className="flex flex-wrap items-center gap-1">
@@ -446,12 +465,18 @@ function ConversationItem({
     <button
       onClick={handleClick}
       className={cn(
-        "flex w-full items-start gap-3 px-3 py-3 text-left transition-colors hover:bg-muted/50",
-        isActive && "border-l-2 border-primary bg-muted/70"
+        "relative flex w-full items-start gap-3 border-b border-border/40 px-3.5 py-3 text-left transition-colors hover:bg-muted/50",
+        isActive && "bg-primary/10 hover:bg-primary/12"
       )}
     >
+      {isActive && (
+        <span
+          aria-hidden
+          className="bg-primary absolute top-2 bottom-2 left-0 w-0.5 rounded-r-full"
+        />
+      )}
       {/* Avatar */}
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium text-foreground">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border/70 bg-muted text-sm font-semibold text-foreground">
         {contact?.avatar_url ? (
           <img
             src={contact.avatar_url}

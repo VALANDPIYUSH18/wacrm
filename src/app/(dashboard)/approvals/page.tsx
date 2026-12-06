@@ -138,12 +138,14 @@ export default function ApprovalsPage() {
   };
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <ShieldCheck className="h-6 w-6 text-primary" />
-            Manager Approvals & 4-Eyes Governance
+          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <ShieldCheck className="h-5 w-5" />
+            </span>
+            Manager Approvals &amp; 4-Eyes Governance
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
             Enforce separation of duties for price overrides, refunds, and contracts. Agents submit; managers approve.
@@ -192,7 +194,7 @@ export default function ApprovalsPage() {
       ) : (
         <div className="grid gap-4">
           {requests.map((req) => (
-            <Card key={req.id} className="transition-all hover:border-primary/40">
+            <Card key={req.id} className="surface-elevated surface-interactive rounded-2xl">
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-3">
@@ -272,7 +274,7 @@ export default function ApprovalsPage() {
                   </div>
                 )}
                 {req.approval_notes && (
-                  <div className="p-2 rounded bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 text-xs">
+                  <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs">
                     <strong>Approval note:</strong> {req.approval_notes}
                   </div>
                 )}

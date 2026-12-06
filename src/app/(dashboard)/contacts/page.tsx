@@ -527,10 +527,10 @@ export default function ContactsPage() {
       )}
 
       {/* Table */}
-      <div className="rounded-lg border border-border overflow-hidden">
+      <div className="surface-elevated overflow-hidden rounded-2xl">
         <Table>
           <TableHeader>
-            <TableRow className="border-border hover:bg-transparent">
+            <TableRow className="border-border/80 bg-muted/35 hover:bg-muted/35">
               <TableHead className="w-10">
                 <Checkbox
                   checked={allOnPageSelected}

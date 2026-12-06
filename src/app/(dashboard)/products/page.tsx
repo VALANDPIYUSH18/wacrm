@@ -314,9 +314,9 @@ export default function ProductsPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((item) => (
-            <Card key={item.id} className="overflow-hidden border-border transition-all hover:shadow-sm">
+            <Card key={item.id} className="surface-elevated surface-interactive overflow-hidden rounded-2xl">
               {item.image_url && (
                 <div className="aspect-video w-full overflow-hidden bg-muted">
                   <img
@@ -331,12 +331,16 @@ export default function ProductsPage() {
               )}
               <CardHeader className="p-4 pb-2">
                 <div className="flex items-start justify-between gap-2">
-                  <CardTitle className="text-base font-semibold truncate">
+                  <CardTitle className="text-base font-semibold tracking-tight truncate">
                     {item.title}
                   </CardTitle>
                   <Badge
                     variant="outline"
-                    className={item.is_active ? 'border-green-500/30 text-green-600 bg-green-50/50' : 'text-muted-foreground'}
+                    className={
+                      item.is_active
+                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-500 dark:text-emerald-400'
+                        : 'border-border bg-muted/60 text-muted-foreground'
+                    }
                   >
                     {item.is_active ? 'Active' : 'Inactive'}
                   </Badge>

@@ -17,15 +17,22 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ModeToggle } from "@/components/layout/mode-toggle";
+import { CommandPalette } from "@/components/layout/command-palette";
 
 const pageTitles: Record<string, string> = {
   "/dashboard": "Dashboard",
-  "/inbox": "Inbox",
+  "/inbox": "Shared Inbox",
   "/notifications": "Notifications",
   "/contacts": "Contacts",
-  "/pipelines": "Pipelines",
+  "/products": "Product Catalog",
+  "/approvals": "Approvals",
+  "/pipelines": "Sales Pipelines",
   "/broadcasts": "Broadcasts",
   "/automations": "Automations",
+  "/flows": "Visual Flows",
+  "/agents": "AI Agents",
+  "/admin": "Admin Panel",
+  "/help": "Help & Guides",
   "/settings": "Settings",
 };
 
@@ -54,23 +61,30 @@ export function Header({ onOpenSidebar }: HeaderProps) {
     "U";
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-4 lg:px-6">
-      <div className="flex min-w-0 items-center gap-2">
+    <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border/80 bg-background/85 px-4 backdrop-blur-md lg:px-6">
+      <div className="flex min-w-0 items-center gap-2.5">
         {/* Hamburger — mobile only. 44×44 hit target per Apple HIG. */}
         <button
           type="button"
           onClick={onOpenSidebar}
           aria-label="Open menu"
-          className="flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:hidden"
+          className="flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:hidden"
         >
           <Menu className="h-5 w-5" />
         </button>
-        <h1 className="truncate text-base font-semibold text-foreground sm:text-lg">
-          {title}
-        </h1>
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
+            Workspace
+          </span>
+          <span className="hidden text-xs text-muted-foreground/50 sm:inline">/</span>
+          <h1 className="truncate text-sm font-semibold tracking-tight text-foreground sm:text-base">
+            {title}
+          </h1>
+        </div>
       </div>
 
-      <div className="flex items-center gap-1 sm:gap-2">
+      <div className="flex items-center gap-1.5 sm:gap-2.5">
+        <CommandPalette />
         <ModeToggle />
 
         <DropdownMenu>

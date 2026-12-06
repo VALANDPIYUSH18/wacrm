@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { formatCurrency } from '@/lib/currency';
-import { MessageSquare, UserPlus, DollarSign, Send } from 'lucide-react';
+import Link from 'next/link';
+import { MessageSquare, UserPlus, DollarSign, Send, ArrowUpRight, Radio } from 'lucide-react';
 
 import {
   loadActivity,
@@ -120,14 +121,33 @@ export default function DashboardPage() {
   );
 
   return (
-    <div className="space-y-5">
+    <div className="mx-auto max-w-7xl space-y-6">
       {/* Header */}
-      <div>
-        <h1 className="text-foreground text-2xl font-bold">Dashboard</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Live analytics across conversations, contacts, deals, broadcasts, and
-          automations.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-foreground text-2xl font-bold tracking-tight">
+            Overview
+          </h1>
+          <p className="text-muted-foreground mt-0.5 text-sm">
+            Live analytics across conversations, contacts, deals, broadcasts, and automations.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/broadcasts/new"
+            className="border-border bg-card text-foreground hover:bg-muted inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors"
+          >
+            <Radio className="h-3.5 w-3.5 text-muted-foreground" />
+            New Broadcast
+          </Link>
+          <Link
+            href="/inbox"
+            className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold shadow-sm transition-colors"
+          >
+            Open Inbox
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
       </div>
 
       {/* Onboarding Wizard & First-Time Modal */}

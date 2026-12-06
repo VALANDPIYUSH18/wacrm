@@ -85,19 +85,39 @@ interface NavItem {
   beta?: boolean;
 }
 
-const navItems: NavItem[] = [
-  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/inbox', label: 'Inbox', icon: MessageSquare },
-  { href: '/notifications', label: 'Notifications', icon: Bell },
-  { href: '/contacts', label: 'Contacts', icon: Users },
-  { href: '/products', label: 'Products', icon: ShoppingBag },
-  { href: '/approvals', label: 'Approvals', icon: ShieldCheck },
-  { href: '/pipelines', label: 'Pipelines', icon: GitBranch },
-  { href: '/broadcasts', label: 'Broadcasts', icon: Radio },
-  { href: '/automations', label: 'Automations', icon: Zap },
-  { href: '/flows', label: 'Flows', icon: Workflow, beta: true },
-  { href: '/agents', label: 'AI Agents', icon: Bot },
-  { href: '/admin', label: 'Admin Panel', icon: Building2 },
+interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
+
+const navGroups: NavGroup[] = [
+  {
+    label: 'Workspace',
+    items: [
+      { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+      { href: '/inbox', label: 'Inbox', icon: MessageSquare },
+      { href: '/notifications', label: 'Notifications', icon: Bell },
+    ],
+  },
+  {
+    label: 'CRM & Sales',
+    items: [
+      { href: '/contacts', label: 'Contacts', icon: Users },
+      { href: '/pipelines', label: 'Pipelines', icon: GitBranch },
+      { href: '/products', label: 'Products', icon: ShoppingBag },
+      { href: '/approvals', label: 'Approvals', icon: ShieldCheck },
+    ],
+  },
+  {
+    label: 'Automation & AI',
+    items: [
+      { href: '/broadcasts', label: 'Broadcasts', icon: Radio },
+      { href: '/automations', label: 'Automations', icon: Zap },
+      { href: '/flows', label: 'Flows', icon: Workflow, beta: true },
+      { href: '/agents', label: 'AI Agents', icon: Bot },
+      { href: '/admin', label: 'Admin Panel', icon: Building2 },
+    ],
+  },
 ];
 
 const bottomNavItems = [
@@ -171,7 +191,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
       <aside
         className={cn(
           // Mobile: fixed drawer that slides in from the left.
-          'border-border bg-card fixed inset-y-0 left-0 z-40 flex h-full w-64 flex-col border-r',
+          'border-border/80 bg-sidebar fixed inset-y-0 left-0 z-40 flex h-full w-64 flex-col border-r',
           'transition-transform duration-200 ease-out will-change-transform',
           open ? 'translate-x-0' : '-translate-x-full',
           // Desktop: static, always visible — reset all the mobile framing.
@@ -181,14 +201,19 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
       >
         {/* Logo row. On mobile we put a close button here; on desktop the
             close button is hidden since the sidebar is always-visible. */}
-        <div className="border-border flex h-14 shrink-0 items-center justify-between gap-2 border-b px-4">
-          <Link href="/dashboard" className="flex items-center gap-2">
-            <div className="bg-primary text-primary-foreground flex h-8 w-8 items-center justify-center rounded-lg">
+        <div className="border-border/80 flex h-14 shrink-0 items-center justify-between gap-2 border-b px-4">
+          <Link href="/dashboard" className="group flex items-center gap-2.5">
+            <div className="bg-primary text-primary-foreground shadow-primary/20 flex h-8 w-8 items-center justify-center rounded-lg shadow-sm transition-transform group-hover:scale-105">
               <MessageSquare className="h-4 w-4" />
             </div>
-            <span className="text-foreground text-sm font-semibold">
-              CRM Template for WhatsApp
-            </span>
+            <div className="flex flex-col leading-none">
+              <span className="text-foreground text-sm font-semibold tracking-tight">
+                WACRM
+              </span>
+              <span className="text-muted-foreground mt-0.5 text-[10px] font-medium">
+                WhatsApp CRM
+              </span>
+            </div>
           </Link>
           <button
             type="button"
@@ -201,91 +226,105 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
         </div>
 
         {/* Main navigation */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4">
-          <ul className="flex flex-col gap-1">
-            {navItems.map((item) => {
-              const isActive =
-                pathname === item.href ||
-                (item.href !== '/dashboard' && pathname.startsWith(item.href));
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+          {navGroups.map((group) => (
+            <div key={group.label}>
+              <p className="text-muted-foreground/75 mb-1.5 px-3 text-[10px] font-semibold tracking-wider uppercase">
+                {group.label}
+              </p>
+              <ul className="flex flex-col gap-0.5">
+                {group.items.map((item) => {
+                  const isActive =
+                    pathname === item.href ||
+                    (item.href !== '/dashboard' && pathname.startsWith(item.href));
 
-              const showUnreadDot =
-                item.href === '/inbox' && totalUnread > 0 && !isActive;
+                  const showUnreadDot =
+                    item.href === '/inbox' && totalUnread > 0 && !isActive;
 
-              // Unlike the inbox dot, the notifications count stays visible
-              // even while the page is active — it reflects unread state
-              // (cleared by marking notifications read), not "currently
-              // viewing this section".
-              const showNotificationBadge =
-                item.href === '/notifications' && unreadNotifications > 0;
+                  const showNotificationBadge =
+                    item.href === '/notifications' && unreadNotifications > 0;
 
-              return (
-                <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    className={cn(
-                      // Taller on mobile so fingers can hit the row reliably (≥44px).
-                      'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors lg:py-2',
-                      isActive
-                        ? 'bg-primary/10 text-primary'
-                        : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                    )}
-                  >
-                    <item.icon className="h-4 w-4" />
-                    <span className="flex-1">{item.label}</span>
-                    {item.beta && (
-                      <span
-                        aria-label="Beta feature"
-                        className="rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-amber-300 uppercase"
+                  return (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        className={cn(
+                          'relative flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-all',
+                          isActive
+                            ? 'bg-primary/12 text-primary shadow-[inset_0_0_0_1px_oklch(0.6_0.2_260/0.12)]'
+                            : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
+                        )}
                       >
-                        Beta
-                      </span>
-                    )}
-                    {showUnreadDot && (
-                      <span
-                        aria-label={`${totalUnread} unread conversation${totalUnread === 1 ? '' : 's'}`}
-                        className="relative flex h-2 w-2"
-                      >
-                        <span className="bg-primary absolute inline-flex h-full w-full animate-ping rounded-full opacity-75" />
-                        <span className="bg-primary relative inline-flex h-2 w-2 rounded-full" />
-                      </span>
-                    )}
-                    {showNotificationBadge && (
-                      <span
-                        aria-label={`${unreadNotifications} unread notification${unreadNotifications === 1 ? '' : 's'}`}
-                        className="bg-primary text-primary-foreground flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-semibold"
-                      >
-                        {unreadNotifications > 9 ? '9+' : unreadNotifications}
-                      </span>
-                    )}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+                        {isActive && (
+                          <span
+                            aria-hidden
+                            className="bg-primary absolute top-1.5 bottom-1.5 left-0 w-0.5 rounded-r-full"
+                          />
+                        )}
+                        <item.icon className="h-4 w-4 shrink-0" />
+                        <span className="flex-1 truncate">{item.label}</span>
+                        {item.beta && (
+                          <span
+                            aria-label="Beta feature"
+                            className="rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-amber-400 uppercase"
+                          >
+                            Beta
+                          </span>
+                        )}
+                        {showUnreadDot && (
+                          <span
+                            aria-label={`${totalUnread} unread conversation${totalUnread === 1 ? '' : 's'}`}
+                            className="relative flex h-2 w-2"
+                          >
+                            <span className="bg-primary absolute inline-flex h-full w-full animate-ping rounded-full opacity-75" />
+                            <span className="bg-primary relative inline-flex h-2 w-2 rounded-full" />
+                          </span>
+                        )}
+                        {showNotificationBadge && (
+                          <span
+                            aria-label={`${unreadNotifications} unread notification${unreadNotifications === 1 ? '' : 's'}`}
+                            className="bg-primary text-primary-foreground flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1.5 text-[10px] font-semibold tabular-nums"
+                          >
+                            {unreadNotifications > 9 ? '9+' : unreadNotifications}
+                          </span>
+                        )}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
 
-          <div className="border-border my-4 border-t" />
-
-          <ul className="flex flex-col gap-1">
-            {bottomNavItems.map((item) => {
-              const isActive = pathname.startsWith(item.href);
-              return (
-                <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    className={cn(
-                      'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors lg:py-2',
-                      isActive
-                        ? 'bg-primary/10 text-primary'
-                        : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                    )}
-                  >
-                    <item.icon className="h-4 w-4" />
-                    {item.label}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+          <div className="border-border/80 border-t pt-3">
+            <ul className="flex flex-col gap-0.5">
+              {bottomNavItems.map((item) => {
+                const isActive = pathname.startsWith(item.href);
+                return (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      className={cn(
+                        'relative flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-all',
+                        isActive
+                          ? 'bg-primary/12 text-primary'
+                          : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
+                      )}
+                    >
+                      {isActive && (
+                        <span
+                          aria-hidden
+                          className="bg-primary absolute top-1.5 bottom-1.5 left-0 w-0.5 rounded-r-full"
+                        />
+                      )}
+                      <item.icon className="h-4 w-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         </nav>
 
         {/* User section */}
