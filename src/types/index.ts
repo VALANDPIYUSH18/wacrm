@@ -98,6 +98,10 @@ export interface Contact {
   email?: string;
   company?: string;
   avatar_url?: string;
+  opted_out?: boolean;
+  opted_out_at?: string | null;
+  opt_out_reason?: string | null;
+  lead_score?: number;
   created_at: string;
   updated_at: string;
   /** Hydrated by queries that embed `contact_tags(tags(*))` (e.g. the
@@ -158,6 +162,7 @@ export interface Conversation {
   unread_count: number;
   sla_due_at?: string | null;
   first_agent_reply_at?: string | null;
+  snoozed_until?: string | null;
   csat_sent_at?: string | null;
   csat_awaiting?: boolean;
   created_at: string;

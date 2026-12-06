@@ -6,6 +6,7 @@ import {
   type RoutingSettings,
 } from './routing';
 import { parseCsatReply } from './csat';
+import { isOptInKeyword, isOptOutKeyword } from '@/lib/contacts/opt-out';
 import { sendTextMessage } from '@/lib/whatsapp/meta-api';
 
 const OOO_COOLDOWN_MS = 12 * 60 * 60 * 1000;
@@ -21,10 +22,13 @@ export interface InboundOpsParams {
     sla_due_at?: string | null;
     last_ooo_sent_at?: string | null;
     csat_awaiting?: boolean | null;
+    snoozed_until?: string | null;
   };
   contact: {
     id: string;
     phone: string;
+    lead_score?: number | null;
+    ad_source_id?: string | null;
   };
   inboundText: string;
   phoneNumberId?: string | null;
@@ -50,6 +54,73 @@ export async function handleInboundRoutingAndCsat(
   let csatCaptured = false;
 
   try {
+    // 0. Handle STOP / START Opt-Out compliance & wake snoozed conversation
+    const nowIso = new Date().toISOString();
+    if (inboundText.trim()) {
+      if (isOptOutKeyword(inboundText)) {
+        await admin
+          .from('contacts')
+          .update({
+            opted_out: true,
+            opted_out_at: nowIso,
+            opt_out_reason: `Keyword: ${inboundText.trim()}`,
+          })
+          .eq('id', contact.id);
+        await admin
+          .from('drip_enrollments')
+          .update({ status: 'opted_out', next_run_at: null, updated_at: nowIso })
+          .eq('contact_id', contact.id)
+          .eq('status', 'active');
+      } else if (isOptInKeyword(inboundText)) {
+        await admin
+          .from('contacts')
+          .update({
+            opted_out: false,
+            opted_out_at: null,
+            opt_out_reason: null,
+          })
+          .eq('id', contact.id);
+      } else {
+        // Customer replied — stop any active drip campaigns configured with stop_on_reply
+        const { data: activeDrips } = await admin
+          .from('drip_enrollments')
+          .select('id, drip_campaigns!inner(stop_on_reply)')
+          .eq('contact_id', contact.id)
+          .eq('status', 'active');
+
+        const stopIds = (activeDrips ?? [])
+          .filter(
+            (d) =>
+              (d.drip_campaigns as { stop_on_reply?: boolean } | null)
+                ?.stop_on_reply !== false
+          )
+          .map((d) => d.id as string);
+        if (stopIds.length > 0) {
+          await admin
+            .from('drip_enrollments')
+            .update({ status: 'stopped_reply', next_run_at: null, updated_at: nowIso })
+            .in('id', stopIds);
+        }
+      }
+    }
+
+    // Bump lead score (+5 per inbound message, +15 if CTWA ad click)
+    if (typeof contact.lead_score === 'number') {
+      const bonus = contact.ad_source_id && contact.lead_score === 0 ? 15 : 5;
+      await admin
+        .from('contacts')
+        .update({ lead_score: contact.lead_score + bonus })
+        .eq('id', contact.id);
+    }
+
+    // Wake snoozed conversation when customer replies
+    if (conversation.snoozed_until) {
+      await admin
+        .from('conversations')
+        .update({ snoozed_until: null, status: 'open', updated_at: nowIso })
+        .eq('id', conversation.id);
+    }
+
     // 1. Capture CSAT reply if awaiting rating
     if (conversation.csat_awaiting && inboundText.trim()) {
       const parsed = parseCsatReply(inboundText);

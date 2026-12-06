@@ -28,6 +28,7 @@ import {
   RefreshCw,
   PanelRightOpen,
   PanelRightClose,
+  AlarmClock,
 } from "lucide-react";
 import { format, isToday, isYesterday, differenceInHours } from "date-fns";
 import { Badge } from "@/components/ui/badge";
@@ -790,6 +791,38 @@ export function MessageThread({
     [conversation, onAssignChange],
   );
 
+  const handleSnooze = useCallback(
+    async (hoursFromNow: number | null) => {
+      if (!conversation) return;
+      const snoozedUntil =
+        hoursFromNow === null
+          ? null
+          : new Date(Date.now() + hoursFromNow * 60 * 60 * 1000).toISOString();
+
+      try {
+        const res = await fetch("/api/inbox/snooze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            conversation_id: conversation.id,
+            snoozed_until: snoozedUntil,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Snooze failed");
+        onStatusChange(conversation.id, hoursFromNow === null ? "open" : "pending");
+        toast.success(
+          hoursFromNow === null
+            ? "Conversation unsnoozed"
+            : `Snoozed for ${hoursFromNow}h`
+        );
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Failed to snooze");
+      }
+    },
+    [conversation, onStatusChange]
+  );
+
   // Empty state — same WhatsApp-style doodle background as the active
   // thread below, so swapping between empty/selected doesn't change the
   // pattern under the user's eye.
@@ -955,6 +988,46 @@ export function MessageThread({
               />
             </button>
           )}
+
+          {/* Snooze dropdown */}
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              title="Snooze conversation"
+              className={cn(
+                "inline-flex h-7 items-center justify-center gap-1 rounded-md px-2 text-xs hover:bg-muted",
+                conversation.snoozed_until
+                  ? "text-amber-400"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <AlarmClock className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">
+                {conversation.snoozed_until ? "Snoozed" : "Snooze"}
+              </span>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="border-border bg-popover">
+              <DropdownMenuItem onClick={() => void handleSnooze(1)}>
+                For 1 hour
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => void handleSnooze(4)}>
+                For 4 hours
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => void handleSnooze(24)}>
+                Tomorrow (24h)
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => void handleSnooze(72)}>
+                In 3 days
+              </DropdownMenuItem>
+              {conversation.snoozed_until && (
+                <>
+                  <DropdownMenuSeparator className="bg-border" />
+                  <DropdownMenuItem onClick={() => void handleSnooze(null)}>
+                    Unsnooze now
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
 
           {/* Status dropdown */}
           <DropdownMenu>

@@ -19,6 +19,8 @@ export async function middleware(request: NextRequest) {
     '/approvals',
     '/inventory',
     '/products',
+    '/orders',
+    '/campaigns',
     '/notifications',
     '/admin',
     '/settings',

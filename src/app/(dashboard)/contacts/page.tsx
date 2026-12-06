@@ -56,6 +56,7 @@ import { CustomFieldsManager } from '@/components/contacts/custom-fields-manager
 import { useCan } from '@/hooks/use-can';
 import { GatedButton } from '@/components/ui/gated-button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { getLeadTemperature, matchesSegmentRules, type SegmentRule } from '@/lib/contacts/segments';
 
 const PAGE_SIZE = 25;
 
@@ -94,6 +95,7 @@ export default function ContactsPage() {
 
   // All tags for display
   const [tagsMap, setTagsMap] = useState<Record<string, Tag>>({});
+  const [segmentFilter, setSegmentFilter] = useState<'all' | 'hot' | 'opted_out'>('all');
 
   // Guards against out-of-order fetch responses: each fetchContacts run
   // claims a sequence number and only the latest is allowed to commit its
@@ -458,6 +460,30 @@ export default function ContactsPage() {
               )}
             </PopoverContent>
           </Popover>
+
+          {/* Smart Segments quick filter */}
+          <div className="inline-flex items-center rounded-lg border border-border bg-muted/40 p-0.5 shrink-0">
+            {(
+              [
+                { id: 'all', label: 'All' },
+                { id: 'hot', label: 'Hot Leads (50+)' },
+                { id: 'opted_out', label: 'Opted Out' },
+              ] as const
+            ).map((seg) => (
+              <button
+                key={seg.id}
+                type="button"
+                onClick={() => setSegmentFilter(seg.id)}
+                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                  segmentFilter === seg.id
+                    ? 'bg-background text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {seg.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Active tag-filter chips */}
@@ -586,7 +612,19 @@ export default function ContactsPage() {
                 </TableCell>
               </TableRow>
             ) : (
-              contacts.map((contact) => (
+              contacts
+                .filter((contact) => {
+                  const rules: SegmentRule[] =
+                    segmentFilter === 'hot'
+                      ? [{ field: 'lead_score', op: 'gte', value: 50 }]
+                      : segmentFilter === 'opted_out'
+                        ? [{ field: 'opted_out', op: 'eq', value: true }]
+                        : [];
+                  return matchesSegmentRules(contact, rules);
+                })
+                .map((contact) => {
+                  const temp = getLeadTemperature(contact.lead_score);
+                  return (
                 <TableRow
                   key={contact.id}
                   className="border-border hover:bg-muted/50 cursor-pointer"
@@ -600,7 +638,22 @@ export default function ContactsPage() {
                     />
                   </TableCell>
                   <TableCell className="text-foreground font-medium">
-                    {contact.name || <span className="text-muted-foreground italic">Unnamed</span>}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span>
+                        {contact.name || <span className="text-muted-foreground italic">Unnamed</span>}
+                      </span>
+                      <span
+                        className={`inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-medium tabular-nums ${temp.className}`}
+                        title="Engagement lead score"
+                      >
+                        {temp.label} · {contact.lead_score ?? 0}
+                      </span>
+                      {contact.opted_out && (
+                        <span className="inline-flex items-center rounded-full border border-red-500/30 bg-red-500/10 px-1.5 py-0.5 text-[10px] font-medium text-red-400">
+                          Opted out
+                        </span>
+                      )}
+                    </div>
                   </TableCell>
                   <TableCell className="text-muted-foreground font-mono text-xs">
                     {contact.phone}
@@ -686,7 +739,8 @@ export default function ContactsPage() {
                     </DropdownMenu>
                   </TableCell>
                 </TableRow>
-              ))
+                  );
+                })
             )}
           </TableBody>
         </Table>

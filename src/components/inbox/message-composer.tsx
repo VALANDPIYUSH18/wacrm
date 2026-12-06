@@ -21,6 +21,7 @@ import {
   Sparkles,
   CreditCard,
   Zap,
+  Clock,
 } from "lucide-react";
 import {
   filterCannedReplies,
@@ -278,6 +279,40 @@ export function MessageComposer({
       setSending(false);
     }
   }, [text, sending, sessionExpired, onSend, replyTo?.id, onTypingChange]);
+
+  const handleScheduleSend = useCallback(
+    async (hoursFromNow: number) => {
+      const trimmed = text.trim();
+      if (!trimmed || inputsDisabled) return;
+
+      const scheduledFor = new Date(
+        Date.now() + hoursFromNow * 60 * 60 * 1000
+      ).toISOString();
+
+      try {
+        const res = await fetch("/api/inbox/scheduled-messages", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            conversation_id: conversationId,
+            content_text: trimmed,
+            scheduled_for: scheduledFor,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Could not schedule message");
+        setText("");
+        setCannedPickerForce(false);
+        if (textareaRef.current) {
+          textareaRef.current.style.height = "auto";
+        }
+        toast.success(`Scheduled for ${hoursFromNow}h from now`);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Schedule failed");
+      }
+    },
+    [text, inputsDisabled, conversationId]
+  );
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -804,6 +839,34 @@ export function MessageComposer({
               )}
             />
           </div>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              disabled={!text.trim() || inputsDisabled || sending}
+              title={
+                readOnly
+                  ? "Read-only — your role can't send messages"
+                  : "Schedule message for later"
+              }
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md p-0 text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Clock className="h-4 w-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="border-border bg-popover">
+              <DropdownMenuItem onClick={() => void handleScheduleSend(1)}>
+                Send in 1 hour
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => void handleScheduleSend(3)}>
+                Send in 3 hours
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => void handleScheduleSend(12)}>
+                Send in 12 hours
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => void handleScheduleSend(24)}>
+                Send in 24 hours
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
 
           <GatedButton
             size="sm"

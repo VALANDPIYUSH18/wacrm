@@ -178,11 +178,33 @@ export async function createBroadcast(
   // params aren't silently overwritten by a later duplicate — and so
   // the row↔params pairing below (keyed by contact_id) is unambiguous.
   const seenContact = new Set<string>();
-  const deduped = resolved.filter((r) => {
+  let deduped = resolved.filter((r) => {
     if (seenContact.has(r.contactId)) return false;
     seenContact.add(r.contactId);
     return true;
   });
+
+  // Skip contacts who opted out via STOP/UNSUBSCRIBE (best-effort if migration 041 applied)
+  if (deduped.length > 0) {
+    try {
+      const { data: optedOutRows } = await db
+        .from('contacts')
+        .select('id')
+        .in(
+          'id',
+          deduped.map((r) => r.contactId)
+        )
+        .eq('opted_out', true);
+      if (optedOutRows && optedOutRows.length > 0) {
+        const optedOutSet = new Set(optedOutRows.map((o) => o.id as string));
+        const before = deduped.length;
+        deduped = deduped.filter((r) => !optedOutSet.has(r.contactId));
+        rejected += before - deduped.length;
+      }
+    } catch {
+      // Non-fatal if migration 041 isn't applied yet
+    }
+  }
 
   if (deduped.length === 0) {
     throw new BroadcastError(
