@@ -214,6 +214,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           account_role: accountRole,
         });
         setAccount(accountRow);
+
+        // Best-effort partner referral attribution on first authenticated load.
+        if (typeof window !== "undefined" && accountRow) {
+          try {
+            const urlRef = new URLSearchParams(window.location.search).get("ref");
+            const storedRef = localStorage.getItem("wacrm_partner_ref");
+            const refCode = (urlRef || storedRef || "").trim();
+            if (refCode) {
+              localStorage.removeItem("wacrm_partner_ref");
+              void fetch("/api/partner/track", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ code: refCode }),
+              }).catch(() => {});
+            }
+          } catch {
+            // Ignore storage/URL errors
+          }
+        }
       } else {
         lastFetchedUserIdRef.current = null;
       }

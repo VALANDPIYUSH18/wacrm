@@ -47,6 +47,7 @@ function SignupPageInner() {
   // points back at /join/<token> so the user lands on the redeem
   // step after verifying instead of being dropped on /dashboard.
   const inviteToken = searchParams.get("invite");
+  const partnerRef = searchParams.get("ref")?.trim() || null;
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -73,11 +74,23 @@ function SignupPageInner() {
 
     setLoading(true);
 
+    if (partnerRef && typeof window !== "undefined") {
+      try {
+        localStorage.setItem("wacrm_partner_ref", partnerRef);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    const dashboardNext = partnerRef
+      ? `/dashboard?ref=${encodeURIComponent(partnerRef)}`
+      : "/dashboard";
+
     // Always set emailRedirectTo to the current origin so confirmation emails
     // route to the live production domain and exchange the auth code for a session.
     const emailRedirectTo = inviteToken
       ? `${window.location.origin}/auth/callback?next=${encodeURIComponent(`/join/${inviteToken}`)}`
-      : `${window.location.origin}/auth/callback?next=/dashboard`;
+      : `${window.location.origin}/auth/callback?next=${encodeURIComponent(dashboardNext)}`;
 
     const { data, error } = await supabase.auth.signUp({
       email,
@@ -101,7 +114,7 @@ function SignupPageInner() {
       if (inviteToken) {
         window.location.href = `/join/${encodeURIComponent(inviteToken)}`;
       } else {
-        window.location.href = "/dashboard";
+        window.location.href = dashboardNext;
       }
       return;
     }

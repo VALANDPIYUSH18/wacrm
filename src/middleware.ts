@@ -16,6 +16,8 @@ export async function middleware(request: NextRequest) {
     '/automations',
     '/flows',
     '/agents',
+    '/calls',
+    '/partner',
     '/approvals',
     '/inventory',
     '/products',

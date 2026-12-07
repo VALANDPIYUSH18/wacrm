@@ -14,6 +14,7 @@ import { BillingPanel } from '@/components/settings/billing-panel';
 import { PaymentsConfig } from '@/components/settings/payments-config';
 import { WhatsAppConfig } from '@/components/settings/whatsapp-config';
 import { ChannelsPanel } from '@/components/settings/channels-panel';
+import { VoiceConfigPanel } from '@/components/settings/voice-config-panel';
 import { IntegrationsPanel } from '@/components/settings/integrations-panel';
 import { TemplateManager } from '@/components/settings/template-manager';
 import { FieldsAndTagsPanel } from '@/components/settings/fields-and-tags-panel';
@@ -64,6 +65,7 @@ export default function SettingsPage() {
     payments: <PaymentsConfig />,
     whatsapp: <WhatsAppConfig />,
     channels: <ChannelsPanel />,
+    voice: <VoiceConfigPanel />,
     integrations: <IntegrationsPanel />,
     routing: <InboxRoutingPanel />,
     templates: <TemplateManager />,

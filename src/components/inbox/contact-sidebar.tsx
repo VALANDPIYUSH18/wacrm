@@ -8,6 +8,7 @@ import { formatCurrency } from "@/lib/currency";
 import type { Contact, Deal, ContactNote, Tag } from "@/types";
 import {
   Phone,
+  PhoneCall,
   Mail,
   Copy,
   Check,
@@ -16,7 +17,9 @@ import {
   DollarSign,
   StickyNote,
   Plus,
+  Loader2,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { format } from "date-fns";
@@ -28,6 +31,7 @@ interface ContactSidebarProps {
 export function ContactSidebar({ contact }: ContactSidebarProps) {
   const { accountId, defaultCurrency } = useAuth();
   const [copied, setCopied] = useState(false);
+  const [callingAi, setCallingAi] = useState(false);
   const [deals, setDeals] = useState<Deal[]>([]);
   const [notes, setNotes] = useState<ContactNote[]>([]);
   const [tags, setTags] = useState<(Tag & { contact_tag_id: string })[]>([]);
@@ -85,6 +89,31 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
     // Dep is the whole `contact` object (not `contact?.phone`) so the
     // React Compiler's inference agrees with the manual dep list —
     // fixes the `preserve-manual-memoization` lint error.
+  }, [contact]);
+
+  const handleCallWithAi = useCallback(async () => {
+    if (!contact?.phone) return;
+    setCallingAi(true);
+    try {
+      const res = await fetch("/api/calls", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contactId: contact.id,
+          toNumber: contact.phone,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Configure AI Voice Calling in Settings first");
+        return;
+      }
+      toast.success(`AI voice call initiated to ${contact.phone}`);
+    } catch {
+      toast.error("Failed to initiate AI voice call");
+    } finally {
+      setCallingAi(false);
+    }
   }, [contact]);
 
   const handleAddNote = useCallback(async () => {
@@ -169,6 +198,7 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
           {/* Phone & Email */}
           <div className="mt-3 space-y-1.5">
             {contact.phone ? (
+              <>
               <button
                 onClick={handleCopyPhone}
                 className="flex w-full items-center gap-2 rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs font-mono text-foreground transition-colors hover:border-primary/40 hover:bg-muted"
@@ -181,6 +211,20 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
                   <Copy className="h-3.5 w-3.5 text-muted-foreground" />
                 )}
               </button>
+              <button
+                type="button"
+                onClick={handleCallWithAi}
+                disabled={callingAi}
+                className="flex w-full items-center justify-center gap-2 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-xs font-medium text-primary transition-colors hover:bg-primary/20 disabled:opacity-50"
+              >
+                {callingAi ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <PhoneCall className="h-3.5 w-3.5" />
+                )}
+                <span>{callingAi ? "Dialing AI Agent..." : "Call with AI"}</span>
+              </button>
+              </>
             ) : null}
 
             {contact.email && (

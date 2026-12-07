@@ -4,6 +4,7 @@ import { createClient as createAdminClient } from '@supabase/supabase-js';
 import { isPlatformAdmin } from '@/lib/auth/roles';
 import { SAAS_PLANS, type PlanTier } from '@/lib/billing/plans';
 import { logAuditEvent } from '@/lib/governance/service';
+import { calculateCommission } from '@/lib/partners/commission';
 
 const SUBSCRIPTION_STATUSES = [
   'trialing',
@@ -292,6 +293,62 @@ export async function PATCH(req: NextRequest) {
       });
     } catch (auditErr) {
       console.error('Audit log for manual subscription update failed:', auditErr);
+    }
+
+    // Best-effort partner commission accrual when activating a referred workspace.
+    if (status === 'active') {
+      try {
+        const { data: referral } = await admin
+          .from('partner_referrals')
+          .select('id, partner_id')
+          .eq('referred_account_id', accountId)
+          .maybeSingle();
+
+        if (referral?.partner_id) {
+          const { data: partner } = await admin
+            .from('partners')
+            .select('id, commission_rate, status')
+            .eq('id', referral.partner_id)
+            .maybeSingle();
+
+          if (partner && partner.status === 'active') {
+            const { data: accCurrencyRow } = await admin
+              .from('accounts')
+              .select('default_currency')
+              .eq('id', accountId)
+              .maybeSingle();
+
+            const currency = accCurrencyRow?.default_currency === 'USD' ? 'USD' : 'INR';
+            const grossAmount =
+              currency === 'USD'
+                ? SAAS_PLANS[planTier].priceMonthly
+                : SAAS_PLANS[planTier].priceInrMonthly;
+            const rate = Number(partner.commission_rate ?? 20);
+            const commissionAmount = calculateCommission(grossAmount, rate);
+
+            await admin
+              .from('partner_referrals')
+              .update({ status: 'converted' })
+              .eq('id', referral.id);
+
+            if (commissionAmount > 0) {
+              await admin.from('partner_commissions').insert({
+                partner_id: partner.id,
+                referral_id: referral.id,
+                account_id: accountId,
+                plan_tier: planTier,
+                gross_amount: grossAmount,
+                commission_rate: rate,
+                commission_amount: commissionAmount,
+                currency,
+                status: 'approved',
+              });
+            }
+          }
+        }
+      } catch {
+        // Non-fatal if migration 044 has not been applied yet
+      }
     }
 
     const planLimits = SAAS_PLANS[planTier].limits;

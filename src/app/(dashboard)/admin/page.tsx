@@ -33,6 +33,8 @@ import {
   Activity,
   Loader2,
   Settings2,
+  Handshake,
+  CheckCircle2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { SAAS_PLANS, type PlanTier } from '@/lib/billing/plans';
@@ -87,15 +89,46 @@ interface AuditLogItem {
   created_at: string;
 }
 
+interface AdminPartnerItem {
+  id: string;
+  partner_code: string;
+  company_name: string;
+  payout_method: string;
+  payout_details: string;
+  commission_rate: number;
+  status: 'pending' | 'active' | 'paused';
+  referral_count: number;
+  converted_count: number;
+  earned_total: number;
+  paid_total: number;
+}
+
+interface AdminCommissionItem {
+  id: string;
+  partner_code: string;
+  account_name: string;
+  plan_tier: string;
+  commission_rate: number;
+  commission_amount: number;
+  currency: string;
+  status: 'pending' | 'approved' | 'paid';
+  payout_reference: string | null;
+  created_at: string;
+}
+
 export default function AdminClientsPage() {
   const [clients, setClients] = useState<ClientItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
 
-  const [tab, setTab] = useState<'clients' | 'audit'>('clients');
+  const [tab, setTab] = useState<'clients' | 'audit' | 'partners'>('clients');
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditSearch, setAuditSearch] = useState('');
+  const [partners, setPartners] = useState<AdminPartnerItem[]>([]);
+  const [partnerCommissions, setPartnerCommissions] = useState<AdminCommissionItem[]>([]);
+  const [partnersLoading, setPartnersLoading] = useState(false);
+  const [partnersMigrationPending, setPartnersMigrationPending] = useState(false);
 
   // Manual Plan / Subscription modal state
   const [editingClient, setEditingClient] = useState<ClientItem | null>(null);
@@ -211,6 +244,56 @@ export default function AdminClientsPage() {
     };
   }, [fetchClients]);
 
+  const fetchPartners = useCallback(async () => {
+    setPartnersLoading(true);
+    try {
+      const res = await fetch('/api/admin/partners');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to load partners');
+      setPartnersMigrationPending(Boolean(data.migrationPending));
+      setPartners(data.partners || []);
+      setPartnerCommissions(data.commissions || []);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Error loading partners');
+    } finally {
+      setPartnersLoading(false);
+    }
+  }, []);
+
+  const handleTogglePartnerStatus = async (p: AdminPartnerItem) => {
+    const nextStatus = p.status === 'active' ? 'paused' : 'active';
+    const res = await fetch('/api/admin/partners', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'partner', id: p.id, status: nextStatus }),
+    });
+    if (res.ok) {
+      toast.success(`Partner ${p.partner_code} set to ${nextStatus}`);
+      void fetchPartners();
+    } else {
+      toast.error('Failed to update partner');
+    }
+  };
+
+  const handleMarkCommissionPaid = async (c: AdminCommissionItem) => {
+    const res = await fetch('/api/admin/partners', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: 'commission',
+        id: c.id,
+        status: 'paid',
+        payout_reference: `MANUAL-${new Date().toISOString().slice(0, 10)}`,
+      }),
+    });
+    if (res.ok) {
+      toast.success(`Marked ${c.partner_code} payout as paid`);
+      void fetchPartners();
+    } else {
+      toast.error('Failed to mark payout paid');
+    }
+  };
+
   useEffect(() => {
     if (tab !== 'audit') return;
     let cancelled = false;
@@ -221,6 +304,17 @@ export default function AdminClientsPage() {
       cancelled = true;
     };
   }, [tab, auditSearch, fetchAuditLogs]);
+
+  useEffect(() => {
+    if (tab !== 'partners') return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void fetchPartners();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, fetchPartners]);
 
   const filteredClients = clients.filter(
     (c) =>
@@ -257,12 +351,14 @@ export default function AdminClientsPage() {
             onClick={() =>
               tab === 'clients'
                 ? void fetchClients()
-                : void fetchAuditLogs(auditSearch)
+                : tab === 'audit'
+                  ? void fetchAuditLogs(auditSearch)
+                  : void fetchPartners()
             }
-            disabled={loading || auditLoading}
+            disabled={loading || auditLoading || partnersLoading}
           >
             <RefreshCw
-              className={`mr-2 h-4 w-4 ${loading || auditLoading ? 'animate-spin' : ''}`}
+              className={`mr-2 h-4 w-4 ${loading || auditLoading || partnersLoading ? 'animate-spin' : ''}`}
             />
             Refresh
           </Button>
@@ -317,7 +413,10 @@ export default function AdminClientsPage() {
         </Card>
       </div>
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as 'clients' | 'audit')}>
+      <Tabs
+        value={tab}
+        onValueChange={(v) => setTab(v as 'clients' | 'audit' | 'partners')}
+      >
         <TabsList>
           <TabsTrigger value="clients" className="gap-1.5">
             <Activity className="h-3.5 w-3.5" />
@@ -326,6 +425,10 @@ export default function AdminClientsPage() {
           <TabsTrigger value="audit" className="gap-1.5">
             <ShieldAlert className="h-3.5 w-3.5" />
             Audit Trail
+          </TabsTrigger>
+          <TabsTrigger value="partners" className="gap-1.5">
+            <Handshake className="h-3.5 w-3.5" />
+            Partners &amp; Payouts
           </TabsTrigger>
         </TabsList>
 
@@ -662,6 +765,155 @@ export default function AdminClientsPage() {
                           </td>
                           <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
                             {log.entity_type} #{log.entity_id.slice(0, 8)}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="partners" className="mt-4 space-y-4">
+          {partnersMigrationPending && (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+              Run <code className="font-mono">044_partner_program.sql</code> in Supabase SQL Editor to enable partner tracking &amp; payouts.
+            </div>
+          )}
+
+          <Card className="surface-elevated overflow-hidden rounded-2xl">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">Registered Partners &amp; Resellers</CardTitle>
+              <CardDescription>
+                Manage agency referral partners, revenue share percentages, and active conversion counts.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="p-0">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="bg-muted/50 text-muted-foreground border-y text-xs font-medium uppercase">
+                    <tr>
+                      <th className="px-4 py-3 text-left">Partner / Code</th>
+                      <th className="px-4 py-3 text-left">Payout</th>
+                      <th className="px-4 py-3 text-right">Referrals</th>
+                      <th className="px-4 py-3 text-right">Earned / Paid</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {partnersLoading ? (
+                      <tr>
+                        <td colSpan={5} className="py-8 text-center text-muted-foreground">
+                          Loading partners...
+                        </td>
+                      </tr>
+                    ) : partners.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="py-8 text-center text-muted-foreground">
+                          No registered partners yet. Partners can enroll at /partner.
+                        </td>
+                      </tr>
+                    ) : (
+                      partners.map((p) => (
+                        <tr key={p.id}>
+                          <td className="px-4 py-3">
+                            <p className="font-semibold">{p.company_name}</p>
+                            <p className="font-mono text-xs text-muted-foreground">
+                              {p.partner_code} · {p.commission_rate}% ·{' '}
+                              <span className="capitalize">{p.status}</span>
+                            </p>
+                          </td>
+                          <td className="px-4 py-3 text-xs text-muted-foreground">
+                            {p.payout_method.toUpperCase()}: {p.payout_details || 'Not set'}
+                          </td>
+                          <td className="px-4 py-3 text-right text-xs tabular-nums">
+                            {p.referral_count} ({p.converted_count} paid)
+                          </td>
+                          <td className="px-4 py-3 text-right text-xs tabular-nums">
+                            ₹{p.earned_total.toLocaleString()} / ₹{p.paid_total.toLocaleString()}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs"
+                              onClick={() => handleTogglePartnerStatus(p)}
+                            >
+                              {p.status === 'active' ? 'Pause' : 'Activate'}
+                            </Button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="surface-elevated overflow-hidden rounded-2xl">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">Partner Commission Ledger</CardTitle>
+              <CardDescription>
+                Commissions generated automatically when referred workspaces are activated.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="p-0">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="bg-muted/50 text-muted-foreground border-y text-xs font-medium uppercase">
+                    <tr>
+                      <th className="px-4 py-3 text-left">Partner</th>
+                      <th className="px-4 py-3 text-left">Client / Plan</th>
+                      <th className="px-4 py-3 text-right">Commission</th>
+                      <th className="px-4 py-3 text-left">Status</th>
+                      <th className="px-4 py-3 text-right">Payout</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {partnerCommissions.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="py-8 text-center text-muted-foreground">
+                          No partner commissions accrued yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      partnerCommissions.map((c) => (
+                        <tr key={c.id}>
+                          <td className="px-4 py-3 font-mono text-xs">{c.partner_code}</td>
+                          <td className="px-4 py-3 text-xs">
+                            <span className="font-medium">{c.account_name}</span> ·{' '}
+                            <span className="capitalize">{c.plan_tier}</span>
+                          </td>
+                          <td className="px-4 py-3 text-right font-semibold tabular-nums">
+                            {c.currency === 'USD' ? '$' : '₹'}
+                            {Number(c.commission_amount).toLocaleString()}
+                          </td>
+                          <td className="px-4 py-3">
+                            <Badge variant={c.status === 'paid' ? 'default' : 'secondary'} className="capitalize text-[11px]">
+                              {c.status}
+                            </Badge>
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            {c.status === 'paid' ? (
+                              <span className="inline-flex items-center gap-1 text-xs text-emerald-500">
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                Paid
+                              </span>
+                            ) : (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-xs"
+                                onClick={() => handleMarkCommissionPaid(c)}
+                              >
+                                Mark Paid
+                              </Button>
+                            )}
                           </td>
                         </tr>
                       ))
