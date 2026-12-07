@@ -82,7 +82,13 @@ export function PaymentsConfig() {
   };
 
   useEffect(() => {
-    void fetchConfig();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void fetchConfig();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleSaveRazorpay = async (e: React.FormEvent) => {

@@ -5,6 +5,7 @@ import {
   toErrorResponse,
 } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
+import { getSubscriptionStatus } from '@/lib/billing/entitlements'
 import { encrypt, decrypt } from '@/lib/whatsapp/encryption'
 import { validateAiCredentials } from '@/lib/ai/validate'
 import { embedTexts } from '@/lib/ai/embeddings'
@@ -90,6 +91,20 @@ export async function POST(request: Request) {
         : null
     const isActive = body.is_active === true
     const autoReplyEnabled = body.auto_reply_enabled === true
+
+    if (isActive || autoReplyEnabled) {
+      const sub = await getSubscriptionStatus(supabase, accountId)
+      if (!sub.hasAiReplies) {
+        return NextResponse.json(
+          {
+            error:
+              'AI Assistant requires an active Growth or Scale plan. Upgrade in Settings → Plans & billing.',
+            code: 'upgrade_required',
+          },
+          { status: 403 },
+        )
+      }
+    }
 
     let maxPer = Number(body.auto_reply_max_per_conversation)
     if (!Number.isFinite(maxPer)) maxPer = 3

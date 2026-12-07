@@ -106,4 +106,52 @@ describe('Approvals API (/api/approvals)', () => {
     const json = await res.json();
     expect(json.error).toMatch(/4-Eyes Violation/i);
   });
+
+  it('PATCH returns 409 when approval request is already reviewed or no longer pending', async () => {
+    vi.mocked(requireRole).mockResolvedValue({
+      supabase: {} as never,
+      accountId: mockAccountId,
+      userId: mockUserId,
+    } as never);
+
+    vi.mocked(reviewApprovalRequest).mockRejectedValue(
+      new Error('Approval request has already been reviewed or is no longer pending')
+    );
+
+    const req = new NextRequest('http://localhost:3000/api/approvals/req-123', {
+      method: 'PATCH',
+      body: JSON.stringify({
+        status: 'approved',
+      }),
+    });
+
+    const res = await PATCH(req, { params: Promise.resolve({ id: 'req-123' }) });
+    expect(res.status).toBe(409);
+    const json = await res.json();
+    expect(json.error).toMatch(/no longer pending/i);
+  });
+
+  it('PATCH returns 404 when approval request is not found', async () => {
+    vi.mocked(requireRole).mockResolvedValue({
+      supabase: {} as never,
+      accountId: mockAccountId,
+      userId: mockUserId,
+    } as never);
+
+    vi.mocked(reviewApprovalRequest).mockRejectedValue(
+      new Error('Approval request not found')
+    );
+
+    const req = new NextRequest('http://localhost:3000/api/approvals/req-missing', {
+      method: 'PATCH',
+      body: JSON.stringify({
+        status: 'approved',
+      }),
+    });
+
+    const res = await PATCH(req, { params: Promise.resolve({ id: 'req-missing' }) });
+    expect(res.status).toBe(404);
+    const json = await res.json();
+    expect(json.error).toMatch(/not found/i);
+  });
 });

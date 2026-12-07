@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useCan } from "@/hooks/use-can";
 import { cn } from "@/lib/utils";
+import type { MessagingChannel, Message } from "@/types";
 import { toast } from "sonner";
 import {
   uploadAccountMedia,
@@ -47,7 +48,6 @@ import {
 } from "@/lib/storage/upload-media";
 import { ReplyQuote } from "./reply-quote";
 import { ProductPaymentModal } from "./product-payment-modal";
-import type { Message } from "@/types";
 
 /** Media content types an agent can send from the composer. */
 export type ComposerMediaKind = "image" | "video" | "document" | "audio";
@@ -104,6 +104,7 @@ interface MediaDraft {
 
 interface MessageComposerProps {
   conversationId: string;
+  channel?: MessagingChannel;
   sessionExpired: boolean;
   onSend: (text: string, replyToId?: string) => void;
   onSendMedia: (payload: SendMediaPayload) => void;
@@ -130,6 +131,7 @@ const OPUS_ENCODER_PATH = "/opus/encoderWorker.min.js";
 
 export function MessageComposer({
   conversationId,
+  channel = "whatsapp",
   sessionExpired,
   onSend,
   onSendMedia,
@@ -541,9 +543,14 @@ export function MessageComposer({
   // Auto-stop at the cap so a forgotten recording can't blow the
   // upload size limit.
   useEffect(() => {
-    if (recording && recordSeconds >= MAX_RECORDING_SECONDS) {
-      stopRecording();
-    }
+    if (!recording || recordSeconds < MAX_RECORDING_SECONDS) return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) stopRecording();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [recording, recordSeconds, stopRecording]);
 
   // ---- Draft send / discard -----------------------------------------
@@ -672,104 +679,9 @@ export function MessageComposer({
           </Button>
         </div>
       ) : (
-        <div className="flex items-end gap-2">
-          {/* Attach menu — photo / video / document / voice. */}
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              disabled={inputsDisabled || busy}
-              title={
-                readOnly
-                  ? "Read-only — your role can't send messages"
-                  : inputsDisabled
-                    ? undefined
-                    : "Attach media"
-              }
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md p-0 text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {busy ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Paperclip className="h-4 w-4" />
-              )}
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="border-border bg-popover">
-              <DropdownMenuItem onClick={() => imageInputRef.current?.click()}>
-                <ImageIcon className="mr-2 h-4 w-4" />
-                Photo
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => videoInputRef.current?.click()}>
-                <Video className="mr-2 h-4 w-4" />
-                Video
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => documentInputRef.current?.click()}>
-                <FileText className="mr-2 h-4 w-4" />
-                Document
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => void startRecording()}>
-                <Mic className="mr-2 h-4 w-4" />
-                Voice note
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          <GatedButton
-            variant="ghost"
-            size="sm"
-            canAct={!readOnly}
-            gateReason="send messages"
-            title={readOnly ? undefined : "Send template"}
-            className="h-9 w-9 shrink-0 p-0 text-muted-foreground hover:text-foreground"
-            onClick={onOpenTemplates}
-          >
-            <LayoutTemplate className="h-4 w-4" />
-          </GatedButton>
-
-          <GatedButton
-            variant="ghost"
-            size="sm"
-            canAct={!readOnly}
-            gateReason="send messages"
-            title={readOnly ? undefined : "Send payment request"}
-            className="h-9 w-9 shrink-0 p-0 text-muted-foreground hover:text-green-600"
-            onClick={() => setPaymentModalOpen(true)}
-          >
-            <CreditCard className="h-4 w-4" />
-          </GatedButton>
-
-          <GatedButton
-            variant="ghost"
-            size="sm"
-            canAct={!readOnly}
-            gateReason="send messages"
-            disabled={inputsDisabled}
-            title={readOnly ? undefined : "Canned quick replies (type /)"}
-            className={cn(
-              "h-9 w-9 shrink-0 p-0 text-muted-foreground hover:text-primary",
-              cannedPickerOpen && "bg-primary/10 text-primary"
-            )}
-            onClick={() => setCannedPickerForce((prev) => !prev)}
-          >
-            <Zap className="h-4 w-4" />
-          </GatedButton>
-
-          <GatedButton
-            variant="ghost"
-            size="sm"
-            canAct={!readOnly}
-            gateReason="send messages"
-            disabled={drafting}
-            title={readOnly ? undefined : "Draft a reply with AI"}
-            className="h-9 w-9 shrink-0 p-0 text-muted-foreground hover:text-primary"
-            onClick={handleDraft}
-          >
-            {drafting ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Sparkles className="h-4 w-4" />
-            )}
-          </GatedButton>
-
-          <div className="relative flex flex-1 items-end">
+        <div className="space-y-1.5">
+          <div className="flex items-end gap-2">
+            <div className="relative flex min-w-0 flex-1 items-end">
             {cannedPickerOpen && (
               <div className="surface-elevated absolute right-0 bottom-full left-0 z-30 mb-2 max-h-60 overflow-y-auto rounded-xl bg-popover p-1.5 shadow-xl">
                 <div className="flex items-center justify-between px-2.5 py-1 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
@@ -878,16 +790,116 @@ export function MessageComposer({
           >
             <Send className="h-4 w-4" />
           </GatedButton>
-        </div>
-      )}
+          </div>
 
-      {/* Hint sits outside the flex row so its height doesn't push
-          `items-end` buttons below the textarea. Indented to line up
-          under the textarea left edge. */}
-      {!draft && !recording && (
-        <p className="mt-1 pl-[5.5rem] text-[10px] text-muted-foreground">
-          Tap the ✨ to draft a reply with AI — you can edit it before sending
-        </p>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1">
+              {/* Attach menu — photo / video / document / voice. */}
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  disabled={inputsDisabled || busy}
+                  title={
+                    readOnly
+                      ? "Read-only — your role can't send messages"
+                      : inputsDisabled
+                        ? undefined
+                        : "Attach media"
+                  }
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md p-0 text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {busy ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Paperclip className="h-4 w-4" />
+                  )}
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="border-border bg-popover">
+                  <DropdownMenuItem onClick={() => imageInputRef.current?.click()}>
+                    <ImageIcon className="mr-2 h-4 w-4" />
+                    Photo
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => videoInputRef.current?.click()}>
+                    <Video className="mr-2 h-4 w-4" />
+                    Video
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => documentInputRef.current?.click()}>
+                    <FileText className="mr-2 h-4 w-4" />
+                    Document
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => void startRecording()}>
+                    <Mic className="mr-2 h-4 w-4" />
+                    Voice note
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+
+              {channel === "whatsapp" && (
+                <GatedButton
+                  variant="ghost"
+                  size="sm"
+                  canAct={!readOnly}
+                  gateReason="send messages"
+                  title={readOnly ? undefined : "Send template"}
+                  className="h-8 w-8 shrink-0 p-0 text-muted-foreground hover:text-foreground"
+                  onClick={onOpenTemplates}
+                >
+                  <LayoutTemplate className="h-4 w-4" />
+                </GatedButton>
+              )}
+
+              <GatedButton
+                variant="ghost"
+                size="sm"
+                canAct={!readOnly}
+                gateReason="send messages"
+                title={readOnly ? undefined : "Send payment request"}
+                className="h-8 w-8 shrink-0 p-0 text-muted-foreground hover:text-green-600"
+                onClick={() => setPaymentModalOpen(true)}
+              >
+                <CreditCard className="h-4 w-4" />
+              </GatedButton>
+
+              <GatedButton
+                variant="ghost"
+                size="sm"
+                canAct={!readOnly}
+                gateReason="send messages"
+                disabled={inputsDisabled}
+                title={readOnly ? undefined : "Canned quick replies (type /)"}
+                className={cn(
+                  "h-8 w-8 shrink-0 p-0 text-muted-foreground hover:text-primary",
+                  cannedPickerOpen && "bg-primary/10 text-primary"
+                )}
+                onClick={() => setCannedPickerForce((prev) => !prev)}
+              >
+                <Zap className="h-4 w-4" />
+              </GatedButton>
+
+              <GatedButton
+                variant="ghost"
+                size="sm"
+                canAct={!readOnly}
+                gateReason="send messages"
+                disabled={drafting}
+                title={readOnly ? undefined : "Draft a reply with AI"}
+                className="h-8 w-8 shrink-0 p-0 text-muted-foreground hover:text-primary"
+                onClick={handleDraft}
+              >
+                {drafting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Sparkles className="h-4 w-4" />
+                )}
+              </GatedButton>
+            </div>
+
+            {!draft && !recording && (
+              <p className="hidden truncate text-[10px] text-muted-foreground sm:block">
+                Tap the ✨ to draft a reply with AI — you can edit it before sending
+              </p>
+            )}
+          </div>
+        </div>
       )}
 
       <ProductPaymentModal

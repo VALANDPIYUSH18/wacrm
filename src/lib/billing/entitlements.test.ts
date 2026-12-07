@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { getAccountEntitlements } from './entitlements';
+import { getAccountEntitlements, getSubscriptionStatus } from './entitlements';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 describe('getAccountEntitlements', () => {
@@ -103,5 +103,45 @@ describe('getAccountEntitlements', () => {
     expect(res.maxSeats).toBe(5);
     expect(res.currentSeats).toBe(3);
     expect(res.canInviteSeat).toBe(true);
+  });
+
+  it('blocks automations, AI, seats, and broadcasts when trial expired or canceled', async () => {
+    const expiredSubClient = {
+      from: vi.fn(() => ({
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: {
+            plan_tier: 'growth',
+            status: 'trialing',
+            current_period_end: new Date(Date.now() - 86400000).toISOString(),
+          },
+        }),
+      })),
+    } as unknown as SupabaseClient;
+
+    const expired = await getSubscriptionStatus(expiredSubClient, 'acc-exp');
+    expect(expired.isTrialExpired).toBe(true);
+    expect(expired.hasAutomations).toBe(false);
+    expect(expired.hasAiReplies).toBe(false);
+
+    const canceledSubClient = {
+      from: vi.fn(() => ({
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: {
+            plan_tier: 'scale',
+            status: 'canceled',
+            current_period_end: new Date(Date.now() + 86400000).toISOString(),
+          },
+        }),
+      })),
+    } as unknown as SupabaseClient;
+
+    const canceled = await getSubscriptionStatus(canceledSubClient, 'acc-can');
+    expect(canceled.isSubscriptionInactive).toBe(true);
+    expect(canceled.hasAutomations).toBe(false);
+    expect(canceled.hasAiReplies).toBe(false);
   });
 });

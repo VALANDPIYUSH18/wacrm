@@ -1,8 +1,20 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
 import { isPlatformAdmin } from '@/lib/auth/roles';
 import { SAAS_PLANS, type PlanTier } from '@/lib/billing/plans';
+import { logAuditEvent } from '@/lib/governance/service';
+
+const SUBSCRIPTION_STATUSES = [
+  'trialing',
+  'active',
+  'past_due',
+  'canceled',
+  'unpaid',
+  'incomplete',
+] as const;
+
+type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 
 function getAdminClient() {
   return createAdminClient(
@@ -11,24 +23,37 @@ function getAdminClient() {
   );
 }
 
-export async function GET() {
-  try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+async function requirePlatformAdmin() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+  if (!user) {
+    return {
+      user: null,
+      errorResponse: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }),
+    };
+  }
 
-    // Enforce platform superadmin privileges to prevent multi-tenant data leak
-    if (!isPlatformAdmin(user.email)) {
-      return NextResponse.json(
+  // Enforce platform superadmin privileges to prevent multi-tenant data leak
+  if (!isPlatformAdmin(user.email)) {
+    return {
+      user: null,
+      errorResponse: NextResponse.json(
         { error: 'Forbidden. Platform Superadmin privileges required.' },
         { status: 403 }
-      );
-    }
+      ),
+    };
+  }
+
+  return { user, errorResponse: null };
+}
+
+export async function GET() {
+  try {
+    const { errorResponse } = await requirePlatformAdmin();
+    if (errorResponse) return errorResponse;
 
     const admin = getAdminClient();
 
@@ -122,6 +147,167 @@ export async function GET() {
     return NextResponse.json({ clients });
   } catch (error) {
     console.error('Error fetching admin client list:', error);
+    return NextResponse.json({
+      error: error instanceof Error ? error.message : 'Internal server error',
+    }, { status: 500 });
+  }
+}
+
+/**
+ * PATCH /api/admin/clients
+ * Manually update a workspace's SaaS subscription plan, status, or billing period
+ * (for offline/UPI/bank-transfer payments or support overrides). Platform superadmin only.
+ */
+export async function PATCH(req: NextRequest) {
+  try {
+    const { user, errorResponse } = await requirePlatformAdmin();
+    if (errorResponse || !user) return errorResponse!;
+
+    let body: Record<string, unknown>;
+    try {
+      body = (await req.json()) as Record<string, unknown>;
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+    }
+
+    const accountId =
+      typeof body.accountId === 'string' ? body.accountId.trim() : '';
+    const planTier =
+      typeof body.planTier === 'string' ? (body.planTier.trim() as PlanTier) : null;
+    const status =
+      typeof body.status === 'string'
+        ? (body.status.trim() as SubscriptionStatus)
+        : null;
+
+    if (!accountId) {
+      return NextResponse.json({ error: 'accountId is required' }, { status: 400 });
+    }
+    if (!planTier || !(planTier in SAAS_PLANS)) {
+      return NextResponse.json(
+        { error: 'Invalid planTier. Expected starter, growth, or scale.' },
+        { status: 400 }
+      );
+    }
+    if (!status || !SUBSCRIPTION_STATUSES.includes(status)) {
+      return NextResponse.json(
+        { error: 'Invalid subscription status.' },
+        { status: 400 }
+      );
+    }
+
+    let periodDays: number | null = null;
+    if (body.periodDays !== undefined && body.periodDays !== null) {
+      const parsedDays = Number(body.periodDays);
+      if (
+        !Number.isInteger(parsedDays) ||
+        parsedDays < 0 ||
+        parsedDays > 3650
+      ) {
+        return NextResponse.json(
+          { error: 'periodDays must be an integer between 0 and 3650.' },
+          { status: 400 }
+        );
+      }
+      periodDays = parsedDays;
+    }
+
+    const admin = getAdminClient();
+
+    const { data: account, error: accountErr } = await admin
+      .from('accounts')
+      .select('id, name')
+      .eq('id', accountId)
+      .maybeSingle();
+
+    if (accountErr) {
+      return NextResponse.json({ error: accountErr.message }, { status: 500 });
+    }
+    if (!account) {
+      return NextResponse.json(
+        { error: 'Workspace account not found' },
+        { status: 404 }
+      );
+    }
+
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const effectiveDays =
+      periodDays !== null
+        ? periodDays
+        : status === 'active'
+          ? 30
+          : status === 'trialing'
+            ? 14
+            : 0;
+
+    const upsertPayload: Record<string, unknown> = {
+      account_id: accountId,
+      plan_tier: planTier,
+      status,
+      cancel_at_period_end: status === 'canceled',
+      updated_at: nowIso,
+    };
+
+    if (effectiveDays > 0) {
+      upsertPayload.current_period_start = nowIso;
+      upsertPayload.current_period_end = new Date(
+        now.getTime() + effectiveDays * 24 * 60 * 60 * 1000
+      ).toISOString();
+    }
+
+    const { data: subscription, error: subErr } = await admin
+      .from('subscriptions')
+      .upsert(upsertPayload, { onConflict: 'account_id' })
+      .select('id, account_id, plan_tier, status, current_period_end')
+      .single();
+
+    if (subErr || !subscription) {
+      return NextResponse.json(
+        { error: subErr?.message || 'Failed to update subscription' },
+        { status: 500 }
+      );
+    }
+
+    // Best-effort immutable audit log for compliance; never blocks plan changes.
+    try {
+      const { data: actorProfile } = await admin
+        .from('profiles')
+        .select('id')
+        .eq('user_id', user.id)
+        .limit(1)
+        .maybeSingle();
+
+      await logAuditEvent(admin, {
+        accountId,
+        actorId: actorProfile?.id ?? null,
+        action: 'subscription.manual_update',
+        entityType: 'subscription',
+        entityId: String(subscription.id),
+        details: {
+          plan_tier: planTier,
+          status,
+          period_days: effectiveDays,
+          updated_by_email: user.email ?? null,
+        },
+      });
+    } catch (auditErr) {
+      console.error('Audit log for manual subscription update failed:', auditErr);
+    }
+
+    const planLimits = SAAS_PLANS[planTier].limits;
+
+    return NextResponse.json({
+      client: {
+        id: account.id,
+        plan_tier: subscription.plan_tier,
+        status: subscription.status,
+        current_period_end: subscription.current_period_end,
+        max_seats: planLimits.maxSeats,
+        max_monthly_broadcasts: planLimits.maxMonthlyBroadcasts,
+      },
+    });
+  } catch (error) {
+    console.error('Error updating client subscription:', error);
     return NextResponse.json(
       {
         error: error instanceof Error ? error.message : 'Internal server error',

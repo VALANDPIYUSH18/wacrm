@@ -56,12 +56,19 @@ export default function InboxPage() {
    */
   const [contactPanelOpen, setContactPanelOpen] = useState(true);
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(CONTACT_PANEL_STORAGE_KEY);
-      if (stored !== null) setContactPanelOpen(stored === "true");
-    } catch {
-      // localStorage can throw in private-browsing / sandboxed contexts.
-    }
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      try {
+        const stored = localStorage.getItem(CONTACT_PANEL_STORAGE_KEY);
+        if (stored !== null) setContactPanelOpen(stored === "true");
+      } catch {
+        // localStorage can throw in private-browsing / sandboxed contexts.
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleToggleContactPanel = useCallback(() => {

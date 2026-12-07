@@ -80,7 +80,13 @@ export default function AutomationsPage() {
   }
 
   useEffect(() => {
-    load()
+    let cancelled = false
+    Promise.resolve().then(() => {
+      if (!cancelled) void load()
+    })
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   async function toggleActive(a: Automation, next: boolean) {

@@ -25,8 +25,8 @@ describe('createBroadcast validation', () => {
     ).rejects.toBeInstanceOf(BroadcastError);
   });
 
-  it('rejects more than 1000 recipients', async () => {
-    const recipients = Array.from({ length: 1001 }, () => ({
+  it('rejects more than 50000 recipients', async () => {
+    const recipients = Array.from({ length: 50_001 }, () => ({
       to: '+14155550123',
     }));
     await expect(

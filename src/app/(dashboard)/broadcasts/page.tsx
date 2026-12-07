@@ -84,7 +84,13 @@ export default function BroadcastsPage() {
   }
 
   useEffect(() => {
-    fetchBroadcasts();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void fetchBroadcasts();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const anySending = useMemo(

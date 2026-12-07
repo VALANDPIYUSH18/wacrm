@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import { getSubscriptionStatus } from '@/lib/billing/entitlements'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { loadAiConfig } from '@/lib/ai/config'
 import { buildConversationContext } from '@/lib/ai/context'
@@ -21,6 +22,18 @@ import { AiError } from '@/lib/ai/types'
 export async function POST(request: Request) {
   try {
     const { supabase, accountId, userId } = await requireRole('agent')
+
+    const sub = await getSubscriptionStatus(supabase, accountId)
+    if (!sub.hasAiReplies) {
+      return NextResponse.json(
+        {
+          error:
+            'AI Assistant requires an active Growth or Scale plan. Upgrade in Settings → Plans & billing.',
+          code: 'upgrade_required',
+        },
+        { status: 403 },
+      )
+    }
 
     const userLimit = checkRateLimit(`ai-draft:${userId}`, RATE_LIMITS.aiDraft)
     if (!userLimit.success) return rateLimitResponse(userLimit)

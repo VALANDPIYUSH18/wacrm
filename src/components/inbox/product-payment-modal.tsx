@@ -27,6 +27,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import type { Product } from '@/lib/commerce/types';
+import { isRenderableProductImageUrl } from '@/lib/commerce/image-url';
 import type { Message } from '@/types';
 
 interface ProductPaymentModalProps {
@@ -62,20 +63,26 @@ export function ProductPaymentModal({
   const [generating, setGenerating] = useState(false);
 
   useEffect(() => {
-    if (open) {
+    if (!open) return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
       setLoadingProducts(true);
       fetch('/api/products?active=true')
         .then((res) => res.json())
         .then((data) => {
-          setProducts(data.products || []);
+          if (!cancelled) setProducts(data.products || []);
         })
         .catch(() => {
-          toast.error('Could not load products');
+          if (!cancelled) toast.error('Could not load products');
         })
         .finally(() => {
-          setLoadingProducts(false);
+          if (!cancelled) setLoadingProducts(false);
         });
-    }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [open]);
 
   const handleSendPayment = async (e: React.FormEvent) => {
@@ -248,11 +255,14 @@ export function ProductPaymentModal({
                         }`}
                       >
                         <div className="flex items-center gap-3">
-                          {p.image_url ? (
+                          {isRenderableProductImageUrl(p.image_url) ? (
                             <img
                               src={p.image_url}
                               alt={p.title}
                               className="h-10 w-10 rounded object-cover border border-border"
+                              onError={(e) => {
+                                (e.target as HTMLElement).style.display = 'none';
+                              }}
                             />
                           ) : (
                             <div className="flex h-10 w-10 items-center justify-center rounded bg-muted text-muted-foreground">

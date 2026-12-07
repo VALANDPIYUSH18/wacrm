@@ -208,7 +208,13 @@ export function Step2SelectAudience({
   ]);
 
   useEffect(() => {
-    fetchEstimatedCount();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void fetchEstimatedCount();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [fetchEstimatedCount]);
 
   function toggleTag(tagId: string) {

@@ -44,6 +44,10 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import type { Product } from '@/lib/commerce/types';
+import {
+  isRenderableProductImageUrl,
+  normalizeProductImageUrl,
+} from '@/lib/commerce/image-url';
 
 export default function ProductsPage() {
   const { accountRole, defaultCurrency } = useAuth();
@@ -123,7 +127,13 @@ export default function ProductsPage() {
   }, []);
 
   useEffect(() => {
-    void fetchProducts();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void fetchProducts();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [fetchProducts]);
 
   const openCreateModal = () => {
@@ -163,6 +173,11 @@ export default function ProductsPage() {
       toast.error('Enter a valid price');
       return;
     }
+    const normalizedImage = normalizeProductImageUrl(imageUrl);
+    if (normalizedImage.error) {
+      toast.error(normalizedImage.error);
+      return;
+    }
 
     setSaving(true);
     try {
@@ -178,7 +193,7 @@ export default function ProductsPage() {
           price: numPrice,
           currency,
           sku,
-          image_url: imageUrl,
+          image_url: normalizedImage.value,
           is_active: isActive,
         }),
       });
@@ -317,7 +332,7 @@ export default function ProductsPage() {
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((item) => (
             <Card key={item.id} className="surface-elevated surface-interactive overflow-hidden rounded-2xl">
-              {item.image_url && (
+              {isRenderableProductImageUrl(item.image_url) && (
                 <div className="aspect-video w-full overflow-hidden bg-muted">
                   <img
                     src={item.image_url}
@@ -463,7 +478,7 @@ export default function ProductsPage() {
                 onChange={handleImageFileChange}
               />
               <div className="flex h-10 items-center gap-2">
-                {imageUrl ? (
+                {isRenderableProductImageUrl(imageUrl) ? (
                   <div className="flex h-10 w-full min-w-0 items-center gap-2.5 rounded-md border border-border bg-muted/40 px-3">
                     <div className="h-7 w-7 flex-shrink-0 overflow-hidden rounded border border-border bg-background">
                       <img

@@ -25,6 +25,7 @@
 import { after } from 'next/server';
 
 import { requireApiKey } from '@/lib/auth/api-context';
+import { getAccountEntitlements } from '@/lib/billing/entitlements';
 
 // The `after()` fan-out below sends to every recipient sequentially and
 // runs within this route's max duration (the same constraint the
@@ -46,6 +47,15 @@ import {
 export async function POST(request: Request) {
   try {
     const ctx = await requireApiKey(request, 'broadcasts:send');
+
+    const entitlements = await getAccountEntitlements(ctx.supabase, ctx.accountId);
+    if (!entitlements.canSendBroadcast) {
+      return fail(
+        'forbidden',
+        'Monthly broadcast quota exceeded or subscription inactive. Upgrade your plan to continue.',
+        403
+      );
+    }
 
     const body = (await request.json().catch(() => null)) as Record<
       string,
@@ -74,10 +84,9 @@ export async function POST(request: Request) {
       })),
     });
 
-    // Fan out after the response is sent. Uses the same service-role
-    // client — no request-scoped auth needed for the Meta calls or
-    // the account-scoped row updates.
-    after(() => deliverBroadcast(ctx.supabase, plan));
+    // Fan out after the response is sent (chaining large audiences via /api/queues/broadcasts).
+    const baseUrl = new URL(request.url).origin;
+    after(() => deliverBroadcast(ctx.supabase, plan, { baseUrl }));
 
     return ok(
       {

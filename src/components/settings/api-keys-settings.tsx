@@ -95,7 +95,13 @@ export function ApiKeysSettings() {
   }, []);
 
   useEffect(() => {
-    void load();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void load();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [load]);
 
   async function handleRevoke(key: ApiKey) {

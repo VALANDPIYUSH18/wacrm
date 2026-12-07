@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
+import { getSubscriptionStatus } from '@/lib/billing/entitlements'
 import { validateFlowForActivation } from '@/lib/flows/validate'
 
 /**
@@ -45,7 +46,7 @@ export async function POST(
   // Ownership via RLS — caller's client.
   const { data: existing } = await supabase
     .from('flows')
-    .select('id')
+    .select('id, account_id')
     .eq('id', id)
     .maybeSingle()
   if (!existing) {
@@ -55,6 +56,18 @@ export async function POST(
   const admin = supabaseAdmin()
 
   if (status === 'active') {
+    const sub = await getSubscriptionStatus(admin, existing.account_id as string)
+    if (!sub.hasAutomations) {
+      return NextResponse.json(
+        {
+          error:
+            'Visual Flows require an active Growth or Scale plan. Upgrade in Settings → Plans & billing.',
+          code: 'upgrade_required',
+        },
+        { status: 403 },
+      )
+    }
+
     // Re-load with the full payload the validator needs.
     const [{ data: flow }, { data: nodes }] = await Promise.all([
       admin

@@ -1,4 +1,5 @@
 import { supabaseAdmin } from './admin-client'
+import { getSubscriptionStatus } from '@/lib/billing/entitlements'
 import { loadAiConfig } from './config'
 import { buildConversationContext } from './context'
 import { retrieveKnowledge } from './knowledge'
@@ -43,6 +44,9 @@ export async function dispatchInboundToAiReply(
 
   try {
     const db = supabaseAdmin()
+
+    const sub = await getSubscriptionStatus(db, accountId)
+    if (!sub.hasAiReplies) return
 
     const config = await loadAiConfig(db, accountId)
     if (!config || !config.autoReplyEnabled) return

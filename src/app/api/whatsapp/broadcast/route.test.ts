@@ -33,6 +33,12 @@ vi.mock('@/lib/whatsapp/broadcast-core', () => ({
   },
 }));
 
+const mockGetAccountEntitlements = vi.fn();
+
+vi.mock('@/lib/billing/entitlements', () => ({
+  getAccountEntitlements: (...args: unknown[]) => mockGetAccountEntitlements(...args),
+}));
+
 vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: vi.fn().mockReturnValue({ success: true }),
   rateLimitResponse: vi.fn(),
@@ -68,6 +74,36 @@ describe('WhatsApp Broadcast Server Dispatch Route', () => {
       data: { account_id: 'acc-1' },
       error: null,
     });
+    mockGetAccountEntitlements.mockResolvedValue({
+      planTier: 'growth',
+      status: 'active',
+      isTrialExpired: false,
+      isSubscriptionInactive: false,
+      canSendBroadcast: true,
+    });
+  });
+
+  it('returns 403 when broadcast quota or trial entitlement blocks sending', async () => {
+    mockGetAccountEntitlements.mockResolvedValueOnce({
+      planTier: 'starter',
+      status: 'trialing',
+      isTrialExpired: true,
+      isSubscriptionInactive: false,
+      canSendBroadcast: false,
+    });
+    const { POST } = await import('./route');
+    const req = new Request('http://localhost:3000/api/whatsapp/broadcast', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        template_name: 'sample_promo',
+        recipients: [{ phone: '+14155550001' }],
+      }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(403);
+    const data = await res.json();
+    expect(data.code).toBe('upgrade_required');
   });
 
   it('rejects unauthenticated requests with 401', async () => {

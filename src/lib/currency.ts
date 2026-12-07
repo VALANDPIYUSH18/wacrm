@@ -95,3 +95,25 @@ export function formatCurrencyShort(
   if (v >= 1_000) return `${symbol}${(v / 1_000).toFixed(1)}k`;
   return `${symbol}${v.toFixed(0)}`;
 }
+
+/**
+ * Resolves the currency code for an aggregated sum (stage column, pipeline KPI):
+ * when every non-empty item shares a single currency (e.g., all "USD" deals),
+ * keep that currency so the total matches the cards below it; otherwise fall
+ * back to the workspace default currency.
+ */
+export function resolveAggregateCurrency(
+  currencies: Array<string | null | undefined>,
+  fallback: string = DEFAULT_CURRENCY,
+): string {
+  const unique = new Set<string>();
+  for (const c of currencies) {
+    const code = c?.trim().toUpperCase();
+    if (code) unique.add(code);
+    if (unique.size > 1) break;
+  }
+  if (unique.size === 1) {
+    return Array.from(unique)[0];
+  }
+  return fallback?.trim().toUpperCase() || DEFAULT_CURRENCY;
+}

@@ -167,21 +167,35 @@ export function TemplateManager() {
   // Resize body_samples so it always has exactly bodyVarCount entries.
   // (We mutate via setForm in an effect so React owns the state.)
   useEffect(() => {
-    setForm((prev) => {
-      if (prev.body_samples.length === bodyVarCount) return prev;
-      const next = prev.body_samples.slice(0, bodyVarCount);
-      while (next.length < bodyVarCount) next.push('');
-      return { ...prev, body_samples: next };
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      setForm((prev) => {
+        if (prev.body_samples.length === bodyVarCount) return prev;
+        const next = prev.body_samples.slice(0, bodyVarCount);
+        while (next.length < bodyVarCount) next.push('');
+        return { ...prev, body_samples: next };
+      });
     });
+    return () => {
+      cancelled = true;
+    };
   }, [bodyVarCount]);
 
   useEffect(() => {
     if (authLoading) return;
-    if (!user) {
-      setLoading(false);
-      return;
-    }
-    fetchTemplates(user.id);
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      if (!user) {
+        setLoading(false);
+        return;
+      }
+      void fetchTemplates(user.id);
+    });
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authLoading, user?.id]);
 
@@ -521,10 +535,10 @@ export function TemplateManager() {
             const status = templateStatusConfig[statusKey];
             return (
               <Card key={template.id}>
-                <CardContent className="flex items-start justify-between pt-4">
+                <CardContent className="flex items-start justify-between gap-2 overflow-hidden pt-4">
                   <div className="space-y-2 min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="font-medium text-foreground">{template.name}</h3>
+                      <h3 className="min-w-0 break-all font-medium text-foreground">{template.name}</h3>
                       <Badge
                         className={`text-xs border ${categoryColors[template.category] || ''}`}
                       >

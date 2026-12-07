@@ -40,6 +40,8 @@ export function BillingPanel() {
     null
   );
   const [currency, setCurrency] = useState<'INR' | 'USD'>('INR');
+  const [onlineCheckoutEnabled, setOnlineCheckoutEnabled] = useState(true);
+  const [isTrialExpired, setIsTrialExpired] = useState(false);
 
   const canManage = accountRole === 'owner' || accountRole === 'admin';
 
@@ -48,18 +50,34 @@ export function BillingPanel() {
       if (!accountId) return;
       try {
         const supabase = createClient();
-        const { data, error } = await supabase
-          .from('subscriptions')
-          .select(
-            'plan_tier, status, current_period_end, cancel_at_period_end, stripe_customer_id'
-          )
-          .eq('account_id', accountId)
-          .maybeSingle();
+        const [{ data, error }, checkoutStatusRes] = await Promise.all([
+          supabase
+            .from('subscriptions')
+            .select(
+              'plan_tier, status, current_period_end, cancel_at_period_end, stripe_customer_id'
+            )
+            .eq('account_id', accountId)
+            .maybeSingle(),
+          fetch('/api/billing/checkout').catch(() => null),
+        ]);
 
         if (error && error.code !== 'PGRST116') {
           console.error('Failed to load subscription:', error);
         } else if (data) {
-          setSubscription(data as SubscriptionData);
+          const sub = data as SubscriptionData;
+          setSubscription(sub);
+          setIsTrialExpired(
+            sub.status === 'trialing' &&
+              Boolean(sub.current_period_end) &&
+              new Date(sub.current_period_end!).getTime() < Date.now()
+          );
+        }
+
+        if (checkoutStatusRes && checkoutStatusRes.ok) {
+          const statusJson = (await checkoutStatusRes.json()) as {
+            stripeConfigured?: boolean;
+          };
+          setOnlineCheckoutEnabled(Boolean(statusJson.stripeConfigured));
         }
       } finally {
         setLoading(false);
@@ -84,7 +102,7 @@ export function BillingPanel() {
       }
 
       if (data.url) {
-        window.location.href = data.url;
+        window.location.assign(data.url);
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Checkout failed');
@@ -109,6 +127,7 @@ export function BillingPanel() {
   };
 
   const currentPlan = subscription?.plan_tier || 'starter';
+  const currentPlanConfig = SAAS_PLANS[currentPlan] || SAAS_PLANS.starter;
   const isActive = subscription?.status === 'active';
   const isTrial = subscription?.status === 'trialing';
 
@@ -122,21 +141,42 @@ export function BillingPanel() {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0">
           <div>
-            <CardTitle className="text-lg">Current Workspace Plan</CardTitle>
+            <CardTitle className="text-lg">
+              Current Workspace Plan: {currentPlanConfig.name}
+            </CardTitle>
             <CardDescription className="mt-1">
-              {isTrial && 'You are currently on a 14-day free trial.'}
-              {isActive &&
-                'Your subscription is active and renews automatically.'}
-              {!isTrial && !isActive && 'No active paid subscription.'}
+              {isTrialExpired
+                ? 'Your free trial has expired. Upgrade to re-enable broadcasts, automations, and AI.'
+                : isTrial
+                  ? 'You are currently on a 14-day free trial.'
+                  : isActive
+                    ? 'Your subscription is active.'
+                    : 'No active paid subscription.'}
+              {subscription?.current_period_end && (
+                <span className="ml-1 tabular-nums">
+                  ({isTrialExpired ? 'Ended' : 'Ends'}{' '}
+                  {new Date(subscription.current_period_end).toLocaleDateString()})
+                </span>
+              )}
             </CardDescription>
           </div>
           <div className="flex items-center gap-2">
             <Badge
-              variant={isActive ? 'default' : isTrial ? 'secondary' : 'outline'}
+              variant={
+                isActive
+                  ? 'default'
+                  : isTrialExpired
+                    ? 'destructive'
+                    : isTrial
+                      ? 'secondary'
+                      : 'outline'
+              }
             >
-              {subscription?.status
-                ? subscription.status.toUpperCase()
-                : 'FREE'}
+              {isTrialExpired
+                ? 'TRIAL EXPIRED'
+                : subscription?.status
+                  ? subscription.status.toUpperCase()
+                  : 'FREE'}
             </Badge>
             {subscription?.stripe_customer_id && canManage && (
               <Button
@@ -158,6 +198,18 @@ export function BillingPanel() {
           </div>
         </CardHeader>
       </Card>
+
+      {!loading && !onlineCheckoutEnabled && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-foreground">
+          <p className="font-medium">Manual / UPI Plan Activation Active</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Self-serve Stripe checkout is not enabled yet on this workspace host.
+            To upgrade or renew via UPI / bank transfer, contact your platform
+            administrator to activate Starter, Growth, or Scale from the Admin
+            console.
+          </p>
+        </div>
+      )}
 
       <div className="flex items-center justify-between">
         <h3 className="text-base font-semibold text-foreground">Available Subscription Plans</h3>
@@ -261,6 +313,7 @@ export function BillingPanel() {
                   variant={isSelected && isActive ? 'outline' : 'default'}
                   disabled={
                     !canManage ||
+                    !onlineCheckoutEnabled ||
                     (isSelected && isActive) ||
                     submitting === tierKey
                   }
@@ -270,6 +323,8 @@ export function BillingPanel() {
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : isSelected && isActive ? (
                     'Current Plan'
+                  ) : !onlineCheckoutEnabled ? (
+                    'Activate via Admin'
                   ) : (
                     'Upgrade to ' + plan.name
                   )}

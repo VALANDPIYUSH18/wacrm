@@ -36,8 +36,16 @@ export async function PATCH(
 
     return NextResponse.json({ approval: updated });
   } catch (err) {
-    if (err instanceof Error && err.message.includes('4-Eyes Violation')) {
-      return NextResponse.json({ error: err.message }, { status: 403 });
+    if (err instanceof Error) {
+      if (err.message.includes('4-Eyes Violation')) {
+        return NextResponse.json({ error: err.message }, { status: 403 });
+      }
+      if (err.message.includes('not found')) {
+        return NextResponse.json({ error: err.message }, { status: 404 });
+      }
+      if (err.message.includes('already been') || err.message.includes('no longer pending')) {
+        return NextResponse.json({ error: err.message }, { status: 409 });
+      }
     }
     return toErrorResponse(err);
   }

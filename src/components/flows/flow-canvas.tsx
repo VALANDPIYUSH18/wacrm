@@ -361,7 +361,13 @@ function FlowCanvasInner() {
   const [rfNodes, setRfNodes] = useState<RfNode<NodeData>[]>(derivedRfNodes);
 
   useEffect(() => {
-    setRfNodes(derivedRfNodes);
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) setRfNodes(derivedRfNodes);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [derivedRfNodes]);
 
   const rfEdges = useMemo(() => {

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { normalizeProductImageUrl } from '@/lib/commerce/image-url';
 
 /**
  * PATCH /api/products/[id]
@@ -30,7 +31,13 @@ export async function PATCH(
     if (body.currency !== undefined) updates.currency = String(body.currency).trim().toUpperCase();
     if (body.sku !== undefined) updates.sku = body.sku ? String(body.sku).trim() : null;
     if (body.category !== undefined) updates.category = body.category ? String(body.category).trim() : null;
-    if (body.image_url !== undefined) updates.image_url = body.image_url ? String(body.image_url).trim() : null;
+    if (body.image_url !== undefined) {
+      const normalizedImage = normalizeProductImageUrl(body.image_url);
+      if (normalizedImage.error) {
+        return NextResponse.json({ error: normalizedImage.error }, { status: 400 });
+      }
+      updates.image_url = normalizedImage.value;
+    }
     if (body.is_active !== undefined) updates.is_active = Boolean(body.is_active);
 
     const { data, error } = await supabase

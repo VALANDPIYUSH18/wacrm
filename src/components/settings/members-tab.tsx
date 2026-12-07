@@ -175,7 +175,13 @@ export function MembersTab() {
   }, [canManageMembers]);
 
   useEffect(() => {
-    void loadEverything();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadEverything();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadEverything]);
 
   async function handleRoleChange(member: Member, nextRole: AccountRole) {

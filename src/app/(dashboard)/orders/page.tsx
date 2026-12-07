@@ -109,7 +109,13 @@ export default function OrdersPage() {
   }, []);
 
   useEffect(() => {
-    void loadAll();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadAll();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadAll]);
 
   const previewTotals = computeOrderTotals(

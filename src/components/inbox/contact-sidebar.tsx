@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
+import { formatCurrency } from "@/lib/currency";
 import type { Contact, Deal, ContactNote, Tag } from "@/types";
 import {
   Phone,
@@ -25,7 +26,7 @@ interface ContactSidebarProps {
 }
 
 export function ContactSidebar({ contact }: ContactSidebarProps) {
-  const { accountId } = useAuth();
+  const { accountId, defaultCurrency } = useAuth();
   const [copied, setCopied] = useState(false);
   const [deals, setDeals] = useState<Deal[]>([]);
   const [notes, setNotes] = useState<ContactNote[]>([]);
@@ -117,7 +118,7 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
 
   if (!contact) {
     return (
-      <div className="flex h-full w-70 items-center justify-center border-l border-border bg-card">
+      <div className="flex h-full w-64 2xl:w-72 items-center justify-center border-l border-border bg-card">
         <p className="text-sm text-muted-foreground">Select a conversation</p>
       </div>
     );
@@ -127,7 +128,7 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
   const initials = displayName.charAt(0).toUpperCase();
 
   return (
-    <div className="flex h-full w-72 flex-col border-l border-border/80 bg-card/95">
+    <div className="flex h-full w-64 2xl:w-72 flex-col border-l border-border/80 bg-card/95">
       <ScrollArea className="flex-1">
         <div className="p-4">
           {/* Contact Info */}
@@ -149,22 +150,38 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
             {contact.company && (
               <p className="mt-0.5 text-xs text-muted-foreground">{contact.company}</p>
             )}
+            {(contact.instagram_username || contact.messenger_psid) && (
+              <div className="mt-1.5 flex flex-wrap justify-center gap-1">
+                {contact.instagram_username && (
+                  <span className="rounded-full bg-pink-500/15 px-2 py-0.5 text-[10px] font-medium text-pink-400">
+                    @{contact.instagram_username}
+                  </span>
+                )}
+                {contact.messenger_psid && (
+                  <span className="rounded-full bg-blue-500/15 px-2 py-0.5 text-[10px] font-medium text-blue-400">
+                    Messenger
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Phone & Email */}
           <div className="mt-3 space-y-1.5">
-            <button
-              onClick={handleCopyPhone}
-              className="flex w-full items-center gap-2 rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs font-mono text-foreground transition-colors hover:border-primary/40 hover:bg-muted"
-            >
-              <Phone className="h-3.5 w-3.5 text-muted-foreground" />
-              <span className="flex-1 truncate text-left">{contact.phone}</span>
-              {copied ? (
-                <Check className="h-3.5 w-3.5 text-primary" />
-              ) : (
-                <Copy className="h-3.5 w-3.5 text-muted-foreground" />
-              )}
-            </button>
+            {contact.phone ? (
+              <button
+                onClick={handleCopyPhone}
+                className="flex w-full items-center gap-2 rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs font-mono text-foreground transition-colors hover:border-primary/40 hover:bg-muted"
+              >
+                <Phone className="h-3.5 w-3.5 text-muted-foreground" />
+                <span className="flex-1 truncate text-left">{contact.phone}</span>
+                {copied ? (
+                  <Check className="h-3.5 w-3.5 text-primary" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5 text-muted-foreground" />
+                )}
+              </button>
+            ) : null}
 
             {contact.email && (
               <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
@@ -226,8 +243,7 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
                     </p>
                     <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
                       <span>
-                        {deal.currency ?? "$"}
-                        {deal.value.toLocaleString()}
+                        {formatCurrency(deal.value, deal.currency || defaultCurrency)}
                       </span>
                       {deal.stage && (
                         <span

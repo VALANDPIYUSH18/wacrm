@@ -30,6 +30,10 @@ import {
 import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import {
+  sendSocialMessage,
+  type SocialChannelType,
+} from '@/lib/channels/meta-social';
+import {
   sanitizePhoneForMeta,
   isValidE164,
   phoneVariants,
@@ -202,6 +206,99 @@ export async function sendMessageToConversation(
   }
 
   const contact = conversation.contact;
+  const channel = (conversation.channel as string | undefined) || 'whatsapp';
+
+  // Omnichannel branch: Instagram DM & Facebook Messenger
+  if (channel === 'instagram' || channel === 'messenger') {
+    if (messageType === 'template') {
+      throw new SendMessageError(
+        'bad_request',
+        'WhatsApp templates are only supported on WhatsApp conversations.',
+        400
+      );
+    }
+    if (messageType !== 'text' || !contentText) {
+      throw new SendMessageError(
+        'bad_request',
+        'Only text replies are supported on this channel right now.',
+        400
+      );
+    }
+
+    const recipientId =
+      channel === 'instagram'
+        ? contact?.instagram_scoped_id
+        : contact?.messenger_psid;
+    if (!recipientId) {
+      throw new SendMessageError(
+        'bad_request',
+        `Contact does not have a ${channel} recipient ID.`,
+        400
+      );
+    }
+
+    const { data: socialConfig, error: socialErr } = await db
+      .from('social_channels')
+      .select('*')
+      .eq('account_id', accountId)
+      .eq('channel', channel)
+      .maybeSingle();
+
+    if (socialErr || !socialConfig) {
+      throw new SendMessageError(
+        'channel_not_configured',
+        `${channel} is not connected. Configure it in Settings → Channels.`,
+        400
+      );
+    }
+
+    const socialToken = decrypt(socialConfig.access_token_encrypted as string);
+    const socialRes = await sendSocialMessage({
+      channel: channel as SocialChannelType,
+      accountOrPageId: socialConfig.external_account_id as string,
+      recipientId,
+      accessToken: socialToken,
+      text: contentText,
+    });
+
+    const { data: msgRecord, error: socialMsgErr } = await db
+      .from('messages')
+      .insert({
+        conversation_id: conversationId,
+        sender_type: 'agent',
+        content_type: 'text',
+        content_text: contentText,
+        channel,
+        external_message_id: socialRes.messageId,
+        message_id: socialRes.messageId,
+        status: 'sent',
+      })
+      .select()
+      .single();
+
+    if (socialMsgErr || !msgRecord) {
+      throw new SendMessageError(
+        'db_error',
+        `Sent on ${channel} but failed to save message`,
+        500
+      );
+    }
+
+    await db
+      .from('conversations')
+      .update({
+        last_message_text: contentText,
+        last_message_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', conversationId);
+
+    return {
+      messageId: msgRecord.id as string,
+      whatsappMessageId: socialRes.messageId,
+    };
+  }
+
   if (!contact?.phone) {
     throw new SendMessageError(
       'bad_request',

@@ -43,7 +43,13 @@ export function DealsSettings() {
   // Keep the select in sync once the profile (and its account default)
   // resolves, and after a save round-trips through refreshProfile.
   useEffect(() => {
-    setSelected(defaultCurrency);
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) setSelected(defaultCurrency);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [defaultCurrency]);
 
   const dirty = selected !== defaultCurrency;

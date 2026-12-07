@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account';
+import { normalizeProductImageUrl } from '@/lib/commerce/image-url';
 
 /**
  * GET /api/products
@@ -58,6 +59,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Valid price >= 0 is required' }, { status: 400 });
     }
 
+    const normalizedImage = normalizeProductImageUrl(image_url);
+    if (normalizedImage.error) {
+      return NextResponse.json({ error: normalizedImage.error }, { status: 400 });
+    }
+
     const productPayload = {
       title: title.trim(),
       description: description ? String(description).trim() : null,
@@ -65,7 +71,7 @@ export async function POST(request: NextRequest) {
       currency: String(currency).trim().toUpperCase(),
       sku: sku ? String(sku).trim() : null,
       category: category ? String(category).trim() : null,
-      image_url: image_url ? String(image_url).trim() : null,
+      image_url: normalizedImage.value,
       is_active: Boolean(is_active),
     };
 

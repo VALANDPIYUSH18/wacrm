@@ -178,13 +178,19 @@ export function ContactDetailView({
   }, [contactId, supabase]);
 
   useEffect(() => {
-    if (open && contactId) {
+    if (!open || !contactId) return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
       fetchContact();
       fetchTags();
       fetchNotes();
       fetchCustomFields();
       fetchDeals();
-    }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [open, contactId, fetchContact, fetchTags, fetchNotes, fetchCustomFields, fetchDeals]);
 
   async function copyPhone() {

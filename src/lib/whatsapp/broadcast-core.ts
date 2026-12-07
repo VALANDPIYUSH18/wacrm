@@ -79,7 +79,16 @@ export interface BroadcastPlan {
   rejected: number;
 }
 
-const MAX_RECIPIENTS = 1000;
+const MAX_RECIPIENTS = 50_000;
+const RECIPIENT_INSERT_BATCH = 500;
+const WORKER_BATCH_SIZE = 200;
+
+export interface DeliverBroadcastOptions {
+  /** Base origin used to chain remaining batches to /api/queues/broadcasts. */
+  baseUrl?: string;
+  /** Number of recipients processed per worker invocation (default 200). */
+  batchSize?: number;
+}
 
 /**
  * Validate + persist a broadcast, resolving each recipient to a
@@ -240,19 +249,24 @@ export async function createBroadcast(
     throw new BroadcastError('internal', 'Failed to create broadcast', 500);
   }
 
-  const { data: recipientRows, error: rErr } = await db
-    .from('broadcast_recipients')
-    .insert(
-      deduped.map((r) => ({
-        broadcast_id: broadcast.id,
-        contact_id: r.contactId,
-        status: 'pending' as const,
-      }))
-    )
-    .select('id, contact_id');
-  if (rErr || !recipientRows) {
-    console.error('[broadcast-core] create recipients error:', rErr);
-    throw new BroadcastError('internal', 'Failed to create broadcast', 500);
+  const recipientRows: { id: string; contact_id: string }[] = [];
+  for (let i = 0; i < deduped.length; i += RECIPIENT_INSERT_BATCH) {
+    const chunk = deduped.slice(i, i + RECIPIENT_INSERT_BATCH);
+    const { data: insertedChunk, error: rErr } = await db
+      .from('broadcast_recipients')
+      .insert(
+        chunk.map((r) => ({
+          broadcast_id: broadcast.id,
+          contact_id: r.contactId,
+          status: 'pending' as const,
+        }))
+      )
+      .select('id, contact_id');
+    if (rErr || !insertedChunk) {
+      console.error('[broadcast-core] create recipients error:', rErr);
+      throw new BroadcastError('internal', 'Failed to create broadcast', 500);
+    }
+    recipientRows.push(...(insertedChunk as { id: string; contact_id: string }[]));
   }
 
   // Pair each inserted recipient row back to its phone/params by
@@ -280,87 +294,177 @@ export async function createBroadcast(
   };
 }
 
+async function sendPlannedChunk(
+  db: SupabaseClient,
+  plan: Pick<
+    BroadcastPlan,
+    'phoneNumberId' | 'accessToken' | 'templateName' | 'templateLanguage' | 'templateRow'
+  >,
+  items: PlannedRecipient[]
+): Promise<number> {
+  let sentCount = 0;
+  const CONCURRENCY_LIMIT = 10;
+
+  for (let i = 0; i < items.length; i += CONCURRENCY_LIMIT) {
+    const chunk = items.slice(i, i + CONCURRENCY_LIMIT);
+    await Promise.all(
+      chunk.map(async (recipient) => {
+        const variants = phoneVariants(recipient.phone);
+        let sentMessageId: string | null = null;
+        let lastError: string | null = null;
+
+        for (const variant of variants) {
+          try {
+            const result = await sendTemplateMessage({
+              phoneNumberId: plan.phoneNumberId,
+              accessToken: plan.accessToken,
+              to: variant,
+              templateName: plan.templateName,
+              language: plan.templateLanguage,
+              template: plan.templateRow ?? undefined,
+              params: recipient.params,
+              messageParams: recipient.messageParams,
+            });
+            sentMessageId = result.messageId;
+            lastError = null;
+            break;
+          } catch (error) {
+            const message = error instanceof Error ? error.message : 'Unknown error';
+            lastError = message;
+            if (!isRecipientNotAllowedError(message)) break;
+          }
+        }
+
+        if (sentMessageId) {
+          sentCount++;
+          await db
+            .from('broadcast_recipients')
+            .update({
+              status: 'sent',
+              sent_at: new Date().toISOString(),
+              whatsapp_message_id: sentMessageId,
+              error_message: null,
+            })
+            .eq('id', recipient.recipientRowId);
+        } else {
+          await db
+            .from('broadcast_recipients')
+            .update({
+              status: 'failed',
+              error_message: lastError || 'Unknown error',
+            })
+            .eq('id', recipient.recipientRowId);
+        }
+      })
+    );
+  }
+
+  return sentCount;
+}
+
+async function finalizeBroadcastIfComplete(
+  db: SupabaseClient,
+  broadcastId: string,
+  fallbackSentCount: number
+): Promise<boolean> {
+  const { count: pendingRemaining } = await db
+    .from('broadcast_recipients')
+    .select('id', { count: 'exact', head: true })
+    .eq('broadcast_id', broadcastId)
+    .eq('status', 'pending');
+
+  if ((pendingRemaining ?? 0) > 0) {
+    return false;
+  }
+
+  const { count: sentCount } = await db
+    .from('broadcast_recipients')
+    .select('id', { count: 'exact', head: true })
+    .eq('broadcast_id', broadcastId)
+    .in('status', ['sent', 'delivered', 'read', 'replied']);
+
+  const finalSent = sentCount ?? fallbackSentCount;
+  await db
+    .from('broadcasts')
+    .update({
+      status: finalSent > 0 ? 'sent' : 'failed',
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', broadcastId);
+  return true;
+}
+
+export async function dispatchWorkerBatch(
+  baseUrl: string,
+  payload: { broadcastId: string; recipients?: PlannedRecipient[]; batchSize?: number }
+): Promise<boolean> {
+  const secret =
+    process.env.AUTOMATION_CRON_SECRET?.trim() ||
+    process.env.CRON_SECRET?.trim() ||
+    '';
+  if (!secret) return false;
+
+  try {
+    const res = await fetch(`${baseUrl}/api/queues/broadcasts`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-cron-secret': secret,
+      },
+      body: JSON.stringify(payload),
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn('[broadcast-core] worker chain dispatch failed:', err);
+    return false;
+  }
+}
+
 /**
- * Fan out a {@link BroadcastPlan}: send each recipient's template
- * (phone-variant retry) and stamp its `broadcast_recipients` row.
- * Best-effort per recipient — one failure never aborts the rest.
- * Designed to run inside `after()`.
- *
- * The per-status count columns on `broadcasts` are owned by the DB
- * aggregate trigger (migrations 003/005): each recipient-row update
- * below advances them automatically, and later Meta delivery/read
- * webhooks keep advancing them. We therefore never write those columns
- * here — only the terminal `status` — otherwise a manual value would
- * race and clobber the trigger-maintained counts.
+ * Fan out a {@link BroadcastPlan}. For audiences <= batchSize (default 200),
+ * sends all recipients directly inside `after()`. For larger audiences when
+ * `baseUrl` and a cron secret are present, delivers the first slice and
+ * chains remaining slices to `/api/queues/broadcasts` to avoid serverless timeouts.
  */
 export async function deliverBroadcast(
   db: SupabaseClient,
-  plan: BroadcastPlan
+  plan: BroadcastPlan,
+  options?: DeliverBroadcastOptions
 ): Promise<void> {
   let sentCount = 0;
+  const batchSize = options?.batchSize ?? WORKER_BATCH_SIZE;
+  const shouldChain =
+    Boolean(options?.baseUrl) &&
+    plan.planned.length > batchSize &&
+    Boolean(
+      process.env.AUTOMATION_CRON_SECRET?.trim() ||
+        process.env.CRON_SECRET?.trim()
+    );
 
   try {
-    // Concurrency limit of 10 keeps execution well under serverless timeout ceilings
-    // while respecting Meta API rate limits.
-    const CONCURRENCY_LIMIT = 10;
-    for (let i = 0; i < plan.planned.length; i += CONCURRENCY_LIMIT) {
-      const chunk = plan.planned.slice(i, i + CONCURRENCY_LIMIT);
-      await Promise.all(
-        chunk.map(async (recipient) => {
-          const variants = phoneVariants(recipient.phone);
-          let sentMessageId: string | null = null;
-          let lastError: string | null = null;
+    const head = shouldChain ? plan.planned.slice(0, batchSize) : plan.planned;
+    const tail = shouldChain ? plan.planned.slice(batchSize) : [];
 
-          for (const variant of variants) {
-            try {
-              const result = await sendTemplateMessage({
-                phoneNumberId: plan.phoneNumberId,
-                accessToken: plan.accessToken,
-                to: variant,
-                templateName: plan.templateName,
-                language: plan.templateLanguage,
-                template: plan.templateRow ?? undefined,
-                params: recipient.params,
-                messageParams: recipient.messageParams,
-              });
-              sentMessageId = result.messageId;
-              lastError = null;
-              break;
-            } catch (error) {
-              const message = error instanceof Error ? error.message : 'Unknown error';
-              lastError = message;
-              // Only a "recipient not allowed" error is worth another variant.
-              if (!isRecipientNotAllowedError(message)) break;
-            }
-          }
+    sentCount = await sendPlannedChunk(db, plan, head);
 
-          if (sentMessageId) {
-            sentCount++;
-            await db
-              .from('broadcast_recipients')
-              .update({
-                status: 'sent',
-                sent_at: new Date().toISOString(),
-                whatsapp_message_id: sentMessageId,
-                error_message: null,
-              })
-              .eq('id', recipient.recipientRowId);
-          } else {
-            await db
-              .from('broadcast_recipients')
-              .update({
-                status: 'failed',
-                error_message: lastError || 'Unknown error',
-              })
-              .eq('id', recipient.recipientRowId);
-          }
-        })
-      );
+    if (tail.length > 0 && options?.baseUrl) {
+      await db
+        .from('broadcasts')
+        .update({ updated_at: new Date().toISOString() })
+        .eq('id', plan.broadcastId);
+
+      const chained = await dispatchWorkerBatch(options.baseUrl, {
+        broadcastId: plan.broadcastId,
+        recipients: tail,
+        batchSize,
+      });
+      if (chained) {
+        return;
+      }
+      // Fallback: if worker dispatch couldn't fire, continue draining inline
+      sentCount += await sendPlannedChunk(db, plan, tail);
     }
 
-    // Terminal status only — counts are trigger-owned (see the note
-    // above). If nothing sent, the broadcast failed outright; a partial
-    // send is still 'sent' (per-recipient failures show in failed_count).
     await db
       .from('broadcasts')
       .update({
@@ -370,7 +474,6 @@ export async function deliverBroadcast(
       .eq('id', plan.broadcastId);
   } catch (err) {
     console.error('[broadcast-core] deliverBroadcast fatal error:', err);
-    // Ensure campaign does not stay stuck in 'sending'
     await db
       .from('broadcasts')
       .update({
@@ -379,4 +482,145 @@ export async function deliverBroadcast(
       })
       .eq('id', plan.broadcastId);
   }
+}
+
+/**
+ * Process a single worker batch for an in-flight broadcast (either from passed
+ * `recipients` carrying template params, or by reading remaining `'pending'`
+ * rows directly from `broadcast_recipients`).
+ */
+export async function deliverBroadcastBatch(
+  db: SupabaseClient,
+  params: {
+    broadcastId: string;
+    recipients?: PlannedRecipient[];
+    batchSize?: number;
+    baseUrl?: string;
+  }
+): Promise<{ processed: number; sent: number; remaining: number; completed: boolean }> {
+  const batchSize = params.batchSize ?? WORKER_BATCH_SIZE;
+  const { data: broadcast } = await db
+    .from('broadcasts')
+    .select('id, account_id, template_name, template_language, status')
+    .eq('id', params.broadcastId)
+    .maybeSingle();
+
+  if (!broadcast) {
+    return { processed: 0, sent: 0, remaining: 0, completed: true };
+  }
+
+  const [{ data: config }, { data: rawTemplateRow }] = await Promise.all([
+    db
+      .from('whatsapp_config')
+      .select('phone_number_id, access_token')
+      .eq('account_id', broadcast.account_id)
+      .maybeSingle(),
+    db
+      .from('message_templates')
+      .select('*')
+      .eq('account_id', broadcast.account_id)
+      .eq('name', broadcast.template_name)
+      .eq('language', broadcast.template_language || 'en_US')
+      .maybeSingle(),
+  ]);
+
+  if (!config) {
+    await db
+      .from('broadcasts')
+      .update({ status: 'failed', updated_at: new Date().toISOString() })
+      .eq('id', params.broadcastId);
+    return { processed: 0, sent: 0, remaining: 0, completed: true };
+  }
+
+  const accessToken = decrypt(config.access_token as string);
+  const templateRow =
+    rawTemplateRow && isMessageTemplate(rawTemplateRow)
+      ? (rawTemplateRow as MessageTemplate)
+      : null;
+
+  let currentBatch: PlannedRecipient[] = [];
+  let tail: PlannedRecipient[] = [];
+
+  if (Array.isArray(params.recipients) && params.recipients.length > 0) {
+    currentBatch = params.recipients.slice(0, batchSize);
+    tail = params.recipients.slice(batchSize);
+  } else {
+    const { data: pendingRows } = await db
+      .from('broadcast_recipients')
+      .select('id, contact:contacts(phone)')
+      .eq('broadcast_id', params.broadcastId)
+      .eq('status', 'pending')
+      .limit(batchSize);
+
+    for (const row of pendingRows ?? []) {
+      const contact = Array.isArray(row.contact) ? row.contact[0] : row.contact;
+      const phone = contact && typeof contact.phone === 'string' ? contact.phone : '';
+      if (!phone) continue;
+      currentBatch.push({
+        recipientRowId: row.id as string,
+        phone,
+        params: [],
+      });
+    }
+  }
+
+  const sent = await sendPlannedChunk(
+    db,
+    {
+      phoneNumberId: config.phone_number_id as string,
+      accessToken,
+      templateName: broadcast.template_name as string,
+      templateLanguage: (broadcast.template_language as string) || 'en_US',
+      templateRow,
+    },
+    currentBatch
+  );
+
+  await db
+    .from('broadcasts')
+    .update({ updated_at: new Date().toISOString() })
+    .eq('id', params.broadcastId);
+
+  if (tail.length > 0 && params.baseUrl) {
+    await dispatchWorkerBatch(params.baseUrl, {
+      broadcastId: params.broadcastId,
+      recipients: tail,
+      batchSize,
+    });
+    return {
+      processed: currentBatch.length,
+      sent,
+      remaining: tail.length,
+      completed: false,
+    };
+  }
+
+  const completed = await finalizeBroadcastIfComplete(db, params.broadcastId, sent);
+  return {
+    processed: currentBatch.length,
+    sent,
+    remaining: completed ? 0 : 1,
+    completed,
+  };
+}
+
+/**
+ * Cron recovery helper: finds stalled `'sending'` broadcasts untouched for >2 mins
+ * and drains one batch of `'pending'` recipients per broadcast.
+ */
+export async function drainStalledBroadcasts(db: SupabaseClient): Promise<number> {
+  const cutoffIso = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+  const { data: stalled } = await db
+    .from('broadcasts')
+    .select('id')
+    .eq('status', 'sending')
+    .lte('updated_at', cutoffIso)
+    .limit(5);
+
+  let processedBroadcasts = 0;
+  for (const row of stalled ?? []) {
+    await deliverBroadcastBatch(db, { broadcastId: row.id as string });
+    processedBroadcasts++;
+  }
+  return processedBroadcasts;
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { supabaseAdmin } from '@/lib/automations/admin-client'
+import { getSubscriptionStatus } from '@/lib/billing/entitlements'
 import {
   loadStepsTree,
   replaceSteps,
@@ -59,7 +60,7 @@ export async function PATCH(
   // to compute the post-patch "effective" state for validation.
   const { data: existing } = await admin
     .from('automations')
-    .select('id, user_id, is_active, trigger_type, trigger_config')
+    .select('id, user_id, account_id, is_active, trigger_type, trigger_config')
     .eq('id', id)
     .maybeSingle()
   if (!existing || existing.user_id !== user.id) {
@@ -84,6 +85,18 @@ export async function PATCH(
   const willBeActive =
     typeof update.is_active === 'boolean' ? update.is_active : existing.is_active
   if (willBeActive) {
+    const sub = await getSubscriptionStatus(admin, existing.account_id as string)
+    if (!sub.hasAutomations) {
+      return NextResponse.json(
+        {
+          error:
+            'Automations require an active Growth or Scale plan. Upgrade in Settings → Plans & billing.',
+          code: 'upgrade_required',
+        },
+        { status: 403 },
+      )
+    }
+
     const mergedTriggerType = (update.trigger_type ?? existing.trigger_type) as string
     const mergedTriggerConfig = update.trigger_config ?? existing.trigger_config
     const mergedSteps = Array.isArray(body.steps)

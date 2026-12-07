@@ -57,6 +57,7 @@ export default function CampaignsPage() {
   const [targetUrl, setTargetUrl] = useState('');
   const [linkLabel, setLinkLabel] = useState('');
   const [creatingLink, setCreatingLink] = useState(false);
+  const [deletingLinkId, setDeletingLinkId] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -80,7 +81,13 @@ export default function CampaignsPage() {
   }, []);
 
   useEffect(() => {
-    void loadAll();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadAll();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadAll]);
 
   const handleCreateDrip = async (e: React.FormEvent) => {
@@ -160,6 +167,21 @@ export default function CampaignsPage() {
     const full = `${window.location.origin}/r/${shortCode}`;
     await navigator.clipboard.writeText(full);
     toast.success('Copied tracked link');
+  };
+
+  const handleDeleteLink = async (id: string) => {
+    setDeletingLinkId(id);
+    try {
+      const res = await fetch(`/api/campaigns/links/${id}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to delete link');
+      setLinks((prev) => prev.filter((l) => l.id !== id));
+      toast.success('Tracked link deleted');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not delete link');
+    } finally {
+      setDeletingLinkId(null);
+    }
   };
 
   return (
@@ -434,6 +456,20 @@ export default function CampaignsPage() {
                     >
                       <Copy className="mr-1.5 h-3.5 w-3.5" />
                       Copy
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label="Delete tracked link"
+                      disabled={deletingLinkId === link.id}
+                      onClick={() => void handleDeleteLink(link.id)}
+                      className="text-muted-foreground hover:text-red-500"
+                    >
+                      {deletingLinkId === link.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-3.5 w-3.5" />
+                      )}
                     </Button>
                   </div>
                 </CardContent>

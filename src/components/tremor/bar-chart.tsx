@@ -184,7 +184,13 @@ const ScrollButton = ({ icon, onClick, disabled }: ScrollButtonProps) => {
   React.useEffect(() => {
     if (disabled) {
       clearInterval(intervalRef.current as NodeJS.Timeout)
-      setIsPressed(false)
+      let cancelled = false
+      Promise.resolve().then(() => {
+        if (!cancelled) setIsPressed(false)
+      })
+      return () => {
+        cancelled = true
+      }
     }
   }, [disabled])
 

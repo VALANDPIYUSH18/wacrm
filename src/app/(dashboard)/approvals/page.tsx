@@ -65,7 +65,13 @@ export default function ApprovalsPage() {
   }, [statusFilter]);
 
   useEffect(() => {
-    void fetchApprovals();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void fetchApprovals();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [fetchApprovals]);
 
   const handleReview = async () => {

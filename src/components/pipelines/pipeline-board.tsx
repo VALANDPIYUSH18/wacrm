@@ -19,7 +19,7 @@ import { DealCard } from "./deal-card";
 import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
-import { formatCurrency } from "@/lib/currency";
+import { formatCurrency, resolveAggregateCurrency } from "@/lib/currency";
 
 interface PipelineBoardProps {
   stages: PipelineStage[];
@@ -109,13 +109,18 @@ export function PipelineBoard({
             (s, d) => s + Number(d.value || 0),
             0,
           );
+          const stageCurrency = resolveAggregateCurrency(
+            stageDeals.map((d) => d.currency),
+            defaultCurrency,
+          );
           return (
             <StageColumn
               key={stage.id}
               stage={stage}
               deals={stageDeals}
               totalValue={totalValue}
-              currency={defaultCurrency}
+              currency={stageCurrency}
+              fallbackCurrency={defaultCurrency}
               onAddDeal={onAddDeal}
               onEditDeal={onEditDeal}
             />
@@ -136,6 +141,7 @@ export function PipelineBoard({
               stage={
                 sortedStages.find((s) => s.id === activeDeal.stage_id) ?? null
               }
+              fallbackCurrency={defaultCurrency}
               onEdit={() => {}}
               isOverlay
             />
@@ -190,6 +196,7 @@ function StageColumn({
   deals,
   totalValue,
   currency,
+  fallbackCurrency,
   onAddDeal,
   onEditDeal,
 }: {
@@ -197,6 +204,7 @@ function StageColumn({
   deals: Deal[];
   totalValue: number;
   currency: string;
+  fallbackCurrency: string;
   onAddDeal: (stageId: string) => void;
   onEditDeal: (deal: Deal) => void;
 }) {
@@ -245,6 +253,7 @@ function StageColumn({
               key={deal.id}
               deal={deal}
               stage={stage}
+              fallbackCurrency={fallbackCurrency}
               onEdit={onEditDeal}
             />
           ))
@@ -267,10 +276,12 @@ function StageColumn({
 function DraggableDealCard({
   deal,
   stage,
+  fallbackCurrency,
   onEdit,
 }: {
   deal: Deal;
   stage: PipelineStage;
+  fallbackCurrency: string;
   onEdit: (deal: Deal) => void;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
@@ -284,7 +295,12 @@ function DraggableDealCard({
       {...attributes}
       style={{ opacity: isDragging ? 0.3 : 1, touchAction: "none" }}
     >
-      <DealCard deal={deal} stage={stage} onEdit={onEdit} />
+      <DealCard
+        deal={deal}
+        stage={stage}
+        fallbackCurrency={fallbackCurrency}
+        onEdit={onEdit}
+      />
     </div>
   );
 }

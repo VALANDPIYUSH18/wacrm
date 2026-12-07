@@ -43,6 +43,14 @@ const STATUS_COLORS: Record<ConversationStatus, string> = {
 };
 
 type InboxFilter = ConversationStatus | "all" | "unread";
+type ChannelFilter = "all" | "whatsapp" | "instagram" | "messenger";
+
+const CHANNEL_PILL_LABELS: { label: string; value: ChannelFilter }[] = [
+  { label: "All", value: "all" },
+  { label: "WA", value: "whatsapp" },
+  { label: "IG", value: "instagram" },
+  { label: "FB", value: "messenger" },
+];
 
 const FILTER_OPTIONS: { label: string; value: InboxFilter }[] = [
   { label: "All", value: "all" },
@@ -61,6 +69,7 @@ export function ConversationList({
 }: ConversationListProps) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<InboxFilter>("all");
+  const [channelFilter, setChannelFilter] = useState<ChannelFilter>("all");
   const [loading, setLoading] = useState(true);
   // Contact-based filters (issue #272). Tags use OR logic (a conversation
   // matches if its contact carries any selected tag), consistent with
@@ -163,6 +172,10 @@ export function ConversationList({
       result = result.filter((c) => c.status === filter);
     }
 
+    if (channelFilter !== "all") {
+      result = result.filter((c) => (c.channel ?? "whatsapp") === channelFilter);
+    }
+
     // Contact-based filters (tags via OR logic, exact company match).
     if (selectedTagIds.length > 0 || selectedCompany !== null) {
       result = result.filter((c) =>
@@ -184,7 +197,7 @@ export function ConversationList({
     }
 
     return result;
-  }, [conversations, filter, search, selectedTagIds, selectedCompany]);
+  }, [conversations, filter, channelFilter, search, selectedTagIds, selectedCompany]);
 
   const toggleTag = useCallback((id: string) => {
     setSelectedTagIds((prev) =>
@@ -217,9 +230,9 @@ export function ConversationList({
 
   return (
     // w-full on mobile so the list occupies the whole viewport when it's
-    // the single pane showing; fixed 320px on desktop where it shares the
-    // row with the thread + contact sidebar.
-    <div className="flex h-full w-full flex-col border-r border-border/80 bg-card/95 lg:w-84">
+    // the single pane showing; trimmed slightly at lg/xl so the center
+    // thread keeps room when the contact panel is open, expanding to 336px at 2xl.
+    <div className="flex h-full w-full flex-col border-r border-border/80 bg-card/95 lg:w-72 xl:w-76 2xl:w-84">
       {/* Search + Filter */}
       <div className="space-y-2.5 border-b border-border/80 p-3">
         <div className="relative">
@@ -242,6 +255,25 @@ export function ConversationList({
               className={cn(
                 "flex-1 rounded-md px-2 py-1 text-[11px] font-medium transition-all",
                 filter === opt.value
+                  ? "bg-background text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Channel filter pills */}
+        <div className="flex items-center gap-1 rounded-lg bg-muted/35 p-0.5">
+          {CHANNEL_PILL_LABELS.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => setChannelFilter(opt.value)}
+              className={cn(
+                "flex-1 rounded-md px-2 py-0.5 text-[10px] font-medium transition-all",
+                channelFilter === opt.value
                   ? "bg-background text-foreground shadow-xs"
                   : "text-muted-foreground hover:text-foreground"
               )}
@@ -492,9 +524,21 @@ function ConversationItem({
       {/* Content */}
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-sm font-medium text-foreground">
-            {displayName}
-          </span>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-sm font-medium text-foreground">
+              {displayName}
+            </span>
+            {conversation.channel === "instagram" && (
+              <span className="shrink-0 rounded bg-pink-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-pink-400">
+                IG
+              </span>
+            )}
+            {conversation.channel === "messenger" && (
+              <span className="shrink-0 rounded bg-blue-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-blue-400">
+                FB
+              </span>
+            )}
+          </div>
           <span className="shrink-0 text-[10px] text-muted-foreground">{timeAgo}</span>
         </div>
         <div className="mt-0.5 flex items-center justify-between gap-2">

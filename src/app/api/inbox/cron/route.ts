@@ -1,7 +1,8 @@
-import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
+import { verifyCronRequest } from '@/lib/auth/cron';
 import { supabaseAdmin } from '@/lib/automations/admin-client';
 import { sendMessageToConversation } from '@/lib/whatsapp/send-message';
+import { drainStalledBroadcasts } from '@/lib/whatsapp/broadcast-core';
 import { nextStepDueAt } from '@/lib/marketing/campaigns';
 
 /**
@@ -12,19 +13,8 @@ import { nextStepDueAt } from '@/lib/marketing/campaigns';
  *   3. Due drip sequence enrollments (`drip_enrollments`)
  */
 export async function GET(request: Request) {
-  const expected = process.env.AUTOMATION_CRON_SECRET;
-  if (!expected) {
-    return NextResponse.json({ error: 'cron not configured' }, { status: 503 });
-  }
-  const supplied = request.headers.get('x-cron-secret') ?? '';
-  const suppliedBuf = Buffer.from(supplied);
-  const expectedBuf = Buffer.from(expected);
-  if (
-    suppliedBuf.length !== expectedBuf.length ||
-    !timingSafeEqual(suppliedBuf, expectedBuf)
-  ) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const authError = verifyCronRequest(request);
+  if (authError) return authError;
 
   const admin = supabaseAdmin();
   const nowIso = new Date().toISOString();
@@ -166,5 +156,12 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.json({ sentScheduled, wokeSnoozed, advancedDrips });
+  const drainedBroadcasts = await drainStalledBroadcasts(admin);
+
+  return NextResponse.json({
+    sentScheduled,
+    wokeSnoozed,
+    advancedDrips,
+    drainedBroadcasts,
+  });
 }

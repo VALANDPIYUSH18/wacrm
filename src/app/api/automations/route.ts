@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { supabaseAdmin } from '@/lib/automations/admin-client'
 import { getTemplate } from '@/lib/automations/templates'
+import { getSubscriptionStatus } from '@/lib/billing/entitlements'
 import { insertSteps, type BuilderStepInput } from '@/lib/automations/steps-tree'
 import {
   validateStepsForActivation,
@@ -80,6 +81,18 @@ export async function POST(request: Request) {
   // (is_active=false) are allowed to be incomplete so users can save
   // progress mid-build.
   if (is_active) {
+    const sub = await getSubscriptionStatus(supabase, accountId)
+    if (!sub.hasAutomations) {
+      return NextResponse.json(
+        {
+          error:
+            'Automations require an active Growth or Scale plan. Upgrade in Settings → Plans & billing.',
+          code: 'upgrade_required',
+        },
+        { status: 403 },
+      )
+    }
+
     const issues = [
       ...validateTriggerForActivation(effectiveTriggerType, effectiveTriggerConfig ?? {}),
       ...validateStepsForActivation(

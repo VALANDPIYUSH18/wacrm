@@ -1,6 +1,7 @@
 import { NextResponse, after } from 'next/server'
 import { createClient } from '../../../../lib/supabase/server'
 import { supabaseAdmin } from '../../../../lib/automations/admin-client'
+import { getAccountEntitlements } from '../../../../lib/billing/entitlements'
 import type { SendTimeParams } from '../../../../lib/whatsapp/template-send-builder'
 import {
   checkRateLimit,
@@ -51,6 +52,19 @@ export async function POST(request: Request) {
     if (!accountId) {
       return NextResponse.json(
         { error: 'Your profile is not linked to an account.' },
+        { status: 403 },
+      )
+    }
+
+    const entitlements = await getAccountEntitlements(supabase, accountId)
+    if (!entitlements.canSendBroadcast) {
+      return NextResponse.json(
+        {
+          error: entitlements.isTrialExpired
+            ? 'Your free trial has expired. Upgrade your plan in Settings → Plans & billing to continue sending broadcasts.'
+            : 'Monthly broadcast limit reached or subscription inactive. Upgrade your plan in Settings → Plans & billing.',
+          code: 'upgrade_required',
+        },
         { status: 403 },
       )
     }
@@ -109,8 +123,9 @@ export async function POST(request: Request) {
       recipients: recipientInputs,
     })
 
-    // Asynchronously fan out to Meta in the background using the server engine.
-    after(() => deliverBroadcast(admin, plan))
+    // Asynchronously fan out to Meta in the background (chaining large audiences via /api/queues/broadcasts).
+    const baseUrl = new URL(request.url).origin
+    after(() => deliverBroadcast(admin, plan, { baseUrl }))
 
     return NextResponse.json({
       success: true,

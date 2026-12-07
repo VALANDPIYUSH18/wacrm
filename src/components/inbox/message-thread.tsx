@@ -310,8 +310,13 @@ export function MessageThread({
   // realtime channel.
   useEffect(() => {
     if (!conversationId) {
-      setReactions([]);
-      return;
+      let cancelled = false;
+      Promise.resolve().then(() => {
+        if (!cancelled) setReactions([]);
+      });
+      return () => {
+        cancelled = true;
+      };
     }
     const supabase = createClient();
     let cancelled = false;
@@ -410,7 +415,13 @@ export function MessageThread({
   // Clear any in-progress reply draft when the active conversation changes —
   // a quote pulled from conversation A shouldn't bleed into conversation B.
   useEffect(() => {
-    setReplyTo(null);
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) setReplyTo(null);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [conversationId]);
 
   // Reset the server-side unread_count to 0 whenever an unread count
@@ -710,9 +721,10 @@ export function MessageThread({
   // The "toggle" semantic (pill click) is computed at the call site where the
   // current reactions for the bubble are already in scope — keeps this
   // function dependency-free w.r.t. the reaction list.
+  const currentUserId = user?.id;
   const postReaction = useCallback(
     async (messageId: string, emoji: string) => {
-      if (!user?.id || !conversation) {
+      if (!currentUserId || !conversation) {
         console.warn("[reactions] missing user or conversation");
         return;
       }
@@ -722,7 +734,7 @@ export function MessageThread({
       }
 
       const convId = conversation.id;
-      const userId = user.id;
+      const userId = currentUserId;
       let snapshot: MessageReaction[] = [];
 
       // Functional updater — captures the freshest reactions list, never a
@@ -767,7 +779,7 @@ export function MessageThread({
         setReactions(snapshot);
       }
     },
-    [conversation, user?.id],
+    [conversation, currentUserId],
   );
 
   const handleAssignChange = useCallback(
@@ -866,7 +878,7 @@ export function MessageThread({
       {/* Header — solid card surface sits on top of the doodle so the
           name/avatar/dropdowns stay legible. */}
       <div className="flex items-center justify-between gap-2 border-b border-border bg-card px-3 py-3 sm:px-4">
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden sm:gap-2.5">
           {/* Back-to-list button — mobile only. Hidden on lg+ where the
               conversation list is always visible next to the thread. */}
           {onBack && (
@@ -883,15 +895,35 @@ export function MessageThread({
             {displayName.charAt(0).toUpperCase()}
           </div>
           <div className="min-w-0">
-            <h2 className="truncate text-sm font-semibold text-foreground">{displayName}</h2>
-            <p className="truncate text-xs text-muted-foreground">{contact.phone}</p>
+            <div className="flex items-center gap-1.5">
+              <h2 className="truncate text-sm font-semibold text-foreground">{displayName}</h2>
+              {conversation.channel === "instagram" && (
+                <Badge
+                  variant="outline"
+                  className="shrink-0 border-pink-500/40 bg-pink-500/10 text-[10px] text-pink-400"
+                >
+                  IG{conversation.trigger_source === "comment" ? " · Comment" : ""}
+                </Badge>
+              )}
+              {conversation.channel === "messenger" && (
+                <Badge
+                  variant="outline"
+                  className="shrink-0 border-blue-500/40 bg-blue-500/10 text-[10px] text-blue-400"
+                >
+                  Messenger
+                </Badge>
+              )}
+            </div>
+            <p className="truncate text-xs text-muted-foreground">
+              {contact.phone || (contact.instagram_username ? `@${contact.instagram_username}` : "Social DM")}
+            </p>
           </div>
           {/* Session timer badge — hidden on the narrowest phones so
               the name + back arrow keep their room. */}
           <Badge
             variant="outline"
             className={cn(
-              "ml-1 hidden gap-1 border-border text-[10px] sm:inline-flex sm:ml-2",
+              "ml-1 hidden shrink-0 whitespace-nowrap gap-1 border-border text-[10px] sm:inline-flex",
               sessionInfo.expired ? "text-red-400" : "text-primary"
             )}
           >
@@ -912,7 +944,7 @@ export function MessageThread({
               <Badge
                 variant="outline"
                 className={cn(
-                  "hidden text-[10px] font-medium tabular-nums md:inline-flex",
+                  "hidden shrink-0 whitespace-nowrap text-[10px] font-medium tabular-nums 2xl:inline-flex",
                   sla.state === "breached"
                     ? "border-red-500/40 bg-red-500/10 text-red-400"
                     : sla.state === "warning"
@@ -929,7 +961,7 @@ export function MessageThread({
           {peers.length > 0 && (
             <Badge
               variant="outline"
-              className="hidden gap-1.5 border-amber-500/40 bg-amber-500/10 text-[10px] font-medium text-amber-400 lg:inline-flex"
+              className="hidden max-w-40 shrink-0 truncate gap-1.5 border-amber-500/40 bg-amber-500/10 text-[10px] font-medium text-amber-400 xl:inline-flex"
             >
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400" />
               {peers.some((p) => p.isTyping)
@@ -939,7 +971,7 @@ export function MessageThread({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
           {/* Contact-panel toggle — desktop only. The contact sidebar
               eats a chunk of horizontal width that crowds the thread on
               smaller laptops; this lets agents reclaim it when they just
@@ -1001,7 +1033,7 @@ export function MessageThread({
               )}
             >
               <AlarmClock className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">
+              <span className="hidden 2xl:inline">
                 {conversation.snoozed_until ? "Snoozed" : "Snooze"}
               </span>
             </DropdownMenuTrigger>
@@ -1063,7 +1095,7 @@ export function MessageThread({
               )}
             >
               <UserPlus className="h-3 w-3" />
-              <span className="hidden sm:inline">{assignLabel}</span>
+              <span className="hidden 2xl:inline">{assignLabel}</span>
               <ChevronDown className="h-3 w-3" />
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -1197,6 +1229,7 @@ export function MessageThread({
       {/* Composer */}
       <MessageComposer
         conversationId={conversation.id}
+        channel={conversation.channel ?? "whatsapp"}
         sessionExpired={sessionInfo.expired}
         onSend={handleSend}
         onSendMedia={handleSendMedia}

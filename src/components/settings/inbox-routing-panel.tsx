@@ -91,7 +91,13 @@ export function InboxRoutingPanel() {
   }, []);
 
   useEffect(() => {
-    void loadAll();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadAll();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadAll]);
 
   const handleSaveRouting = async () => {

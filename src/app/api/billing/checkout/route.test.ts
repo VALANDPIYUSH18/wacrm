@@ -118,4 +118,13 @@ describe('Billing Checkout Route', () => {
     expect(json.url).toBe('https://checkout.stripe.com/c/pay/cs_test_123');
     expect(mockCheckoutSessionsCreate).toHaveBeenCalled();
   });
+
+  it('reports checkout readiness via GET', async () => {
+    const { GET } = await import('./route');
+    const res = await GET();
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.stripeConfigured).toBe(true);
+    expect(json.configuredPlans).toEqual(['growth']);
+  });
 });

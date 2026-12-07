@@ -31,16 +31,28 @@ import {
   RefreshCw,
   ShieldAlert,
   Activity,
-  SlidersHorizontal,
   Loader2,
+  Settings2,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import {
-  VALID_PLAN_TIERS,
-  VALID_SUBSCRIPTION_STATUSES,
-  type SubscriptionStatus,
-} from '@/lib/billing/admin-plan';
-import type { PlanTier } from '@/lib/billing/plans';
+import { SAAS_PLANS, type PlanTier } from '@/lib/billing/plans';
+
+const STATUS_OPTIONS = [
+  { value: 'active', label: 'Active (Paid)' },
+  { value: 'trialing', label: 'Trialing' },
+  { value: 'past_due', label: 'Past due' },
+  { value: 'canceled', label: 'Canceled' },
+  { value: 'unpaid', label: 'Unpaid' },
+  { value: 'incomplete', label: 'Incomplete' },
+] as const;
+
+const PERIOD_OPTIONS = [
+  { value: '30', label: '30 days (1 month)' },
+  { value: '90', label: '90 days (3 months)' },
+  { value: '365', label: '365 days (1 year)' },
+  { value: '14', label: '14 days (trial)' },
+  { value: '0', label: 'Keep current expiry' },
+] as const;
 
 interface ClientItem {
   id: string;
@@ -85,30 +97,20 @@ export default function AdminClientsPage() {
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditSearch, setAuditSearch] = useState('');
 
-  // Manual Plan Management modal state
+  // Manual Plan / Subscription modal state
   const [editingClient, setEditingClient] = useState<ClientItem | null>(null);
-  const [planTier, setPlanTier] = useState<PlanTier>('starter');
-  const [subStatus, setSubStatus] = useState<SubscriptionStatus>('active');
-  const [extendDays, setExtendDays] = useState('30');
-  const [planNote, setPlanNote] = useState('');
+  const [editPlanTier, setEditPlanTier] = useState<PlanTier>('starter');
+  const [editStatus, setEditStatus] = useState<string>('active');
+  const [editPeriodDays, setEditPeriodDays] = useState<string>('30');
   const [savingPlan, setSavingPlan] = useState(false);
 
-  const openPlanEditor = (client: ClientItem) => {
+  const openPlanDialog = (client: ClientItem) => {
     setEditingClient(client);
-    const tier: PlanTier =
-      client.plan_tier === 'growth' || client.plan_tier === 'scale'
-        ? client.plan_tier
-        : 'starter';
-    setPlanTier(tier);
-    const status: SubscriptionStatus =
-      VALID_SUBSCRIPTION_STATUSES.includes(
-        client.subscription_status as SubscriptionStatus
-      )
-        ? (client.subscription_status as SubscriptionStatus)
-        : 'active';
-    setSubStatus(status);
-    setExtendDays('30');
-    setPlanNote('');
+    const tier =
+      client.plan_tier in SAAS_PLANS ? (client.plan_tier as PlanTier) : 'starter';
+    setEditPlanTier(tier);
+    setEditStatus(client.subscription_status || 'trialing');
+    setEditPeriodDays(client.subscription_status === 'trialing' ? '30' : '0');
   };
 
   const handleSavePlan = async (e: React.FormEvent) => {
@@ -116,29 +118,47 @@ export default function AdminClientsPage() {
     if (!editingClient) return;
     setSavingPlan(true);
     try {
-      const daysNum = Number(extendDays);
-      const res = await fetch(`/api/admin/clients/${editingClient.id}`, {
+      const res = await fetch('/api/admin/clients', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          plan_tier: planTier,
-          status: subStatus,
-          extend_days: daysNum > 0 ? daysNum : undefined,
-          note: planNote || undefined,
+          accountId: editingClient.id,
+          planTier: editPlanTier,
+          status: editStatus,
+          periodDays: Number(editPeriodDays),
         }),
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || 'Failed to update client plan');
+        throw new Error(data.error || 'Failed to update plan');
       }
+
+      const updated = data.client;
+      setClients((prev) =>
+        prev.map((c) =>
+          c.id === editingClient.id
+            ? {
+                ...c,
+                plan_tier: updated.plan_tier,
+                subscription_status: updated.status,
+                current_period_end: updated.current_period_end,
+                usage: c.usage
+                  ? {
+                      ...c.usage,
+                      max_seats: updated.max_seats,
+                      max_monthly_broadcasts: updated.max_monthly_broadcasts,
+                    }
+                  : c.usage,
+              }
+            : c
+        )
+      );
       toast.success(
-        `Updated ${editingClient.name} to ${planTier} (${subStatus})`
+        `Updated ${editingClient.name} to ${SAAS_PLANS[editPlanTier].name} (${editStatus})`
       );
       setEditingClient(null);
-      void fetchClients();
-      if (tab === 'audit') void fetchAuditLogs(auditSearch);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Update failed');
+      toast.error(err instanceof Error ? err.message : 'Failed to update plan');
     } finally {
       setSavingPlan(false);
     }
@@ -182,13 +202,24 @@ export default function AdminClientsPage() {
   }, []);
 
   useEffect(() => {
-    void fetchClients();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void fetchClients();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [fetchClients]);
 
   useEffect(() => {
-    if (tab === 'audit') {
-      void fetchAuditLogs(auditSearch);
-    }
+    if (tab !== 'audit') return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void fetchAuditLogs(auditSearch);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [tab, auditSearch, fetchAuditLogs]);
 
   const filteredClients = clients.filter(
@@ -317,7 +348,109 @@ export default function AdminClientsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="p-0">
-              <div className="overflow-x-auto">
+              {/* Mobile / tablet card layout (< 1024px) so Manage Plan never clips horizontally */}
+              <div className="space-y-3 p-4 lg:hidden">
+                {loading ? (
+                  <p className="py-6 text-center text-sm text-muted-foreground">
+                    Loading clients...
+                  </p>
+                ) : filteredClients.length === 0 ? (
+                  <p className="py-6 text-center text-sm text-muted-foreground">
+                    No client accounts found matching &quot;{search}&quot;.
+                  </p>
+                ) : (
+                  filteredClients.map((client) => {
+                    const maxSeats = client.usage?.max_seats ?? 2;
+                    const seatPct = Math.min(
+                      100,
+                      Math.round((client.member_count / maxSeats) * 100)
+                    );
+                    const b30 = client.usage?.broadcasts_30d ?? 0;
+                    const maxB = client.usage?.max_monthly_broadcasts ?? 1000;
+                    const bPct = Math.min(100, Math.round((b30 / maxB) * 100));
+
+                    return (
+                      <div
+                        key={client.id}
+                        className="rounded-xl border border-border bg-card/60 p-3.5 space-y-3"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold text-foreground">
+                              {client.name}
+                            </p>
+                            <p className="truncate font-mono text-[11px] text-muted-foreground">
+                              {client.id}
+                            </p>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => openPlanDialog(client)}
+                            className="h-7 shrink-0 gap-1.5 px-2.5 text-xs"
+                          >
+                            <Settings2 className="h-3.5 w-3.5" />
+                            Manage Plan
+                          </Button>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge variant="outline" className="font-medium capitalize">
+                            {client.plan_tier}
+                          </Badge>
+                          <Badge
+                            variant={
+                              client.subscription_status === 'active'
+                                ? 'default'
+                                : 'secondary'
+                            }
+                            className="text-[11px] capitalize"
+                          >
+                            {client.subscription_status}
+                          </Badge>
+                          {client.current_period_end && (
+                            <span className="text-[11px] text-muted-foreground tabular-nums">
+                              Ends{' '}
+                              {new Date(client.current_period_end).toLocaleDateString()}
+                            </span>
+                          )}
+                          <span className="ml-auto text-xs font-medium">
+                            {client.whatsapp_connected ? (
+                              <span className="text-emerald-500">WA Connected</span>
+                            ) : (
+                              <span className="text-muted-foreground">WA Offline</span>
+                            )}
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3 text-[11px] tabular-nums">
+                          <div className="space-y-1">
+                            <div className="flex justify-between text-muted-foreground">
+                              <span>
+                                Seats {client.member_count}/{maxSeats}
+                              </span>
+                              <span>{seatPct}%</span>
+                            </div>
+                            <Progress value={seatPct} className="h-1.5" />
+                          </div>
+                          <div className="space-y-1">
+                            <div className="flex justify-between text-muted-foreground">
+                              <span>
+                                30d {b30.toLocaleString()}/{maxB.toLocaleString()}
+                              </span>
+                              <span>{bPct}%</span>
+                            </div>
+                            <Progress value={bPct} className="h-1.5" />
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="hidden overflow-x-auto lg:block">
                 <table className="w-full text-sm">
                   <thead className="bg-muted/50 text-muted-foreground border-y text-xs font-medium uppercase">
                     <tr>
@@ -376,23 +509,33 @@ export default function AdminClientsPage() {
                               </div>
                             </td>
                             <td className="px-4 py-3">
-                              <div className="flex items-center gap-1.5">
-                                <Badge
-                                  variant="outline"
-                                  className="font-medium capitalize"
-                                >
-                                  {client.plan_tier}
-                                </Badge>
-                                <Badge
-                                  variant={
-                                    client.subscription_status === 'active'
-                                      ? 'default'
-                                      : 'secondary'
-                                  }
-                                  className="text-[11px] capitalize"
-                                >
-                                  {client.subscription_status}
-                                </Badge>
+                              <div className="flex flex-col gap-1">
+                                <div className="flex items-center gap-1.5">
+                                  <Badge
+                                    variant="outline"
+                                    className="font-medium capitalize"
+                                  >
+                                    {client.plan_tier}
+                                  </Badge>
+                                  <Badge
+                                    variant={
+                                      client.subscription_status === 'active'
+                                        ? 'default'
+                                        : 'secondary'
+                                    }
+                                    className="text-[11px] capitalize"
+                                  >
+                                    {client.subscription_status}
+                                  </Badge>
+                                </div>
+                                {client.current_period_end && (
+                                  <span className="text-[11px] text-muted-foreground tabular-nums">
+                                    Ends{' '}
+                                    {new Date(
+                                      client.current_period_end
+                                    ).toLocaleDateString()}
+                                  </span>
+                                )}
                               </div>
                             </td>
                             <td className="px-4 py-3">
@@ -439,10 +582,10 @@ export default function AdminClientsPage() {
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                onClick={() => openPlanEditor(client)}
-                                className="h-8 gap-1.5 text-xs"
+                                onClick={() => openPlanDialog(client)}
+                                className="h-7 gap-1.5 px-2.5 text-xs"
                               >
-                                <SlidersHorizontal className="h-3.5 w-3.5" />
+                                <Settings2 className="h-3.5 w-3.5" />
                                 Manage Plan
                               </Button>
                             </td>
@@ -531,91 +674,83 @@ export default function AdminClientsPage() {
         </TabsContent>
       </Tabs>
 
-      {/* Manual Plan Management Modal */}
+      {/* Manual Plan & Subscription Dialog */}
       <Dialog
-        open={!!editingClient}
+        open={Boolean(editingClient)}
         onOpenChange={(open) => {
-          if (!open) setEditingClient(null);
+          if (!open && !savingPlan) setEditingClient(null);
         }}
       >
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-md bg-popover border-border">
           <DialogHeader>
             <DialogTitle>Manage Workspace Plan</DialogTitle>
             <DialogDescription>
-              Manually override subscription tier, status, and billing period for{' '}
+              Update subscription tier and status for{' '}
               <span className="font-semibold text-foreground">
                 {editingClient?.name}
-              </span>
-              .
+              </span>{' '}
+              after offline or manual payment.
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleSavePlan} className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="admin-plan-tier" className="text-xs">
-                Plan Tier
-              </Label>
+              <Label htmlFor="admin-plan-tier">Plan Tier</Label>
               <select
                 id="admin-plan-tier"
-                value={planTier}
-                onChange={(e) => setPlanTier(e.target.value as PlanTier)}
-                className="border-border bg-card text-foreground h-9 w-full rounded-md border px-2.5 text-sm capitalize"
+                value={editPlanTier}
+                onChange={(e) => setEditPlanTier(e.target.value as PlanTier)}
+                className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-primary"
               >
-                {VALID_PLAN_TIERS.map((tier) => (
-                  <option key={tier} value={tier}>
-                    {tier}
+                {(Object.keys(SAAS_PLANS) as PlanTier[]).map((tier) => {
+                  const cfg = SAAS_PLANS[tier];
+                  return (
+                    <option key={tier} value={tier}>
+                      {cfg.name} — ₹{cfg.priceInrMonthly}/mo ({cfg.limits.maxSeats}{' '}
+                      seats, {cfg.limits.maxMonthlyBroadcasts.toLocaleString()}{' '}
+                      broadcasts)
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="admin-plan-status">Subscription Status</Label>
+              <select
+                id="admin-plan-status"
+                value={editStatus}
+                onChange={(e) => {
+                  const nextStatus = e.target.value;
+                  setEditStatus(nextStatus);
+                  if (nextStatus === 'active' && editPeriodDays === '0') {
+                    setEditPeriodDays('30');
+                  }
+                }}
+                className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-primary"
+              >
+                {STATUS_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
                   </option>
                 ))}
               </select>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="admin-plan-status" className="text-xs">
-                  Subscription Status
-                </Label>
-                <select
-                  id="admin-plan-status"
-                  value={subStatus}
-                  onChange={(e) =>
-                    setSubStatus(e.target.value as SubscriptionStatus)
-                  }
-                  className="border-border bg-card text-foreground h-9 w-full rounded-md border px-2.5 text-sm capitalize"
-                >
-                  {VALID_SUBSCRIPTION_STATUSES.map((st) => (
-                    <option key={st} value={st}>
-                      {st.replace('_', ' ')}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="admin-extend-days" className="text-xs">
-                  Extend Period (days)
-                </Label>
-                <Input
-                  id="admin-extend-days"
-                  type="number"
-                  min={0}
-                  max={3650}
-                  value={extendDays}
-                  onChange={(e) => setExtendDays(e.target.value)}
-                  placeholder="30"
-                />
-              </div>
-            </div>
-
             <div className="space-y-1.5">
-              <Label htmlFor="admin-plan-note" className="text-xs">
-                Audit Note (optional)
-              </Label>
-              <Input
-                id="admin-plan-note"
-                value={planNote}
-                onChange={(e) => setPlanNote(e.target.value)}
-                placeholder="e.g. Manual bank-transfer renewal for 1 year"
-              />
+              <Label htmlFor="admin-plan-period">Billing Period / Expiry</Label>
+              <select
+                id="admin-plan-period"
+                value={editPeriodDays}
+                onChange={(e) => setEditPeriodDays(e.target.value)}
+                className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-primary"
+              >
+                {PERIOD_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <DialogFooter>
@@ -628,10 +763,14 @@ export default function AdminClientsPage() {
                 Cancel
               </Button>
               <Button type="submit" disabled={savingPlan}>
-                {savingPlan && (
-                  <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                {savingPlan ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Saving...
+                  </>
+                ) : (
+                  'Save Plan'
                 )}
-                Save Plan
               </Button>
             </DialogFooter>
           </form>

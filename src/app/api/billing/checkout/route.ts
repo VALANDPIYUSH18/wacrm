@@ -3,13 +3,23 @@ import { createClient } from '@/lib/supabase/server';
 import { stripe } from '@/lib/stripe/client';
 import { SAAS_PLANS, type PlanTier } from '@/lib/billing/plans';
 
+export async function GET() {
+  const configuredPlans = (Object.keys(SAAS_PLANS) as PlanTier[]).filter((tier) =>
+    Boolean(SAAS_PLANS[tier]?.stripePriceIdMonthly)
+  );
+  return NextResponse.json({
+    stripeConfigured: Boolean(stripe) && configuredPlans.length > 0,
+    configuredPlans,
+  });
+}
+
 export async function POST(req: NextRequest) {
   try {
     if (!stripe) {
       return NextResponse.json(
         {
           error:
-            'Stripe is not configured. Add STRIPE_SECRET_KEY to your environment.',
+            'Online Stripe checkout is not enabled yet. Contact your platform administrator to activate your plan.',
         },
         { status: 503 }
       );

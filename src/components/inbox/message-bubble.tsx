@@ -81,8 +81,12 @@ function MediaImage({ url, alt }: { url: string; alt: string }) {
   }, [url]);
 
   useEffect(() => {
-    loadImage();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadImage();
+    });
     return () => {
+      cancelled = true;
       if (src?.startsWith("blob:")) {
         URL.revokeObjectURL(src);
       }

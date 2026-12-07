@@ -4,6 +4,7 @@ import {
   DEFAULT_CURRENCY,
   formatCurrency,
   formatCurrencyShort,
+  resolveAggregateCurrency,
 } from "./currency";
 
 describe("formatCurrency", () => {
@@ -61,5 +62,17 @@ describe("formatCurrencyShort", () => {
 
   it("falls back to the code prefix for unknown currencies (no throw)", () => {
     expect(formatCurrencyShort(1_000, "ZZZ")).toBe("ZZZ 1.0k");
+  });
+});
+
+describe("resolveAggregateCurrency", () => {
+  it("uses the shared currency when all deals share one non-default currency", () => {
+    expect(resolveAggregateCurrency(["USD", "USD"], "INR")).toBe("USD");
+  });
+
+  it("falls back when empty or when deals mix currencies", () => {
+    expect(resolveAggregateCurrency([], "INR")).toBe("INR");
+    expect(resolveAggregateCurrency(["USD", "INR"], "INR")).toBe("INR");
+    expect(resolveAggregateCurrency([null, "", undefined], "EUR")).toBe("EUR");
   });
 });
