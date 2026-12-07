@@ -105,7 +105,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
               {initial}
             </AvatarFallback>
           </Avatar>
-          <span className="hidden text-sm font-medium text-foreground sm:inline">
+          <span className="hidden max-w-36 truncate whitespace-nowrap text-sm font-medium text-foreground md:inline">
             {profile?.full_name ?? "User"}
           </span>
         </DropdownMenuTrigger>
