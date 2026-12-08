@@ -78,11 +78,12 @@ export default function PartnerPortalPage() {
   const [payoutDetails, setPayoutDetails] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const loadPartner = useCallback(async () => {
+  const loadPartner = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     try {
-      const res = await fetch('/api/partner', { cache: 'no-store' });
+      const res = await fetch('/api/partner', { cache: 'no-store', signal });
       const data = await res.json();
+      if (signal?.aborted) return;
       if (data.migrationPending) {
         setMigrationPending(true);
       }
@@ -95,19 +96,25 @@ export default function PartnerPortalPage() {
       setReferrals(data.referrals || []);
       setCommissions(data.commissions || []);
     } catch {
-      toast.error('Failed to load Partner Portal');
+      if (!signal?.aborted) {
+        toast.error('Failed to load Partner Portal');
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     Promise.resolve().then(() => {
-      if (!cancelled) void loadPartner();
+      if (!controller.signal.aborted) {
+        void loadPartner(controller.signal);
+      }
     });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [loadPartner]);
 

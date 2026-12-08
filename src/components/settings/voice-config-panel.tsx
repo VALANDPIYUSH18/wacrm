@@ -72,11 +72,12 @@ export function VoiceConfigPanel() {
   const [autoWhatsappFollowup, setAutoWhatsappFollowup] = useState(true);
   const [isActive, setIsActive] = useState(true);
 
-  const loadConfig = useCallback(async () => {
+  const loadConfig = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     try {
-      const res = await fetch('/api/calls/config');
+      const res = await fetch('/api/calls/config', { signal });
       const data = await res.json();
+      if (signal?.aborted) return;
       if (data.migrationPending) {
         setMigrationPending(true);
       } else {
@@ -97,19 +98,25 @@ export function VoiceConfigPanel() {
         setSavedConfig(null);
       }
     } catch {
-      toast.error('Failed to load AI voice settings');
+      if (!signal?.aborted) {
+        toast.error('Failed to load AI voice settings');
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     Promise.resolve().then(() => {
-      if (!cancelled) void loadConfig();
+      if (!controller.signal.aborted) {
+        void loadConfig(controller.signal);
+      }
     });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [loadConfig]);
 

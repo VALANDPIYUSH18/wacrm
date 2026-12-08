@@ -121,29 +121,36 @@ export default function CallsPage() {
   // Transcript viewer modal
   const [detailCall, setDetailCall] = useState<VoiceCallRow | null>(null);
 
-  const loadCalls = useCallback(async () => {
+  const loadCalls = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     try {
-      const res = await fetch('/api/calls?limit=100');
+      const res = await fetch('/api/calls?limit=100', { signal });
       const data = await res.json();
+      if (signal?.aborted) return;
       setCalls(Array.isArray(data.calls) ? (data.calls as VoiceCallRow[]) : []);
       setConfigured(Boolean(data.configured));
       setActiveProvider((data.provider as VoiceProvider | null) ?? null);
       setMigrationPending(Boolean(data.migrationPending));
     } catch {
-      toast.error('Failed to load AI voice call logs');
+      if (!signal?.aborted) {
+        toast.error('Failed to load AI voice call logs');
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     Promise.resolve().then(() => {
-      if (!cancelled) void loadCalls();
+      if (!controller.signal.aborted) {
+        void loadCalls(controller.signal);
+      }
     });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [loadCalls]);
 
@@ -251,7 +258,7 @@ export default function CallsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" onClick={loadCalls} disabled={loading}>
+          <Button variant="outline" size="sm" onClick={() => void loadCalls()} disabled={loading}>
             <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </Button>

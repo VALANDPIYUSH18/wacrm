@@ -228,7 +228,8 @@ export async function POST(req: Request) {
       await admin
         .from('voice_calls')
         .update(updatePatch)
-        .eq('id', existingCall.id);
+        .eq('id', existingCall.id)
+        .eq('account_id', accountId);
 
       const contactId = existingCall.contact_id as string | null;
       if (isTerminal && contactId && (aiSummary || outcome)) {
@@ -253,13 +254,17 @@ export async function POST(req: Request) {
               .from('contacts')
               .select('lead_score')
               .eq('id', contactId)
+              .eq('account_id', accountId)
               .maybeSingle();
-            const currentScore = Number(contact?.lead_score ?? 0);
-            const nextScore = Math.min(100, currentScore + (outcome === 'qualified' ? 15 : 10));
-            await admin
-              .from('contacts')
-              .update({ lead_score: nextScore })
-              .eq('id', contactId);
+            if (contact) {
+              const currentScore = Number(contact.lead_score ?? 0);
+              const nextScore = Math.min(100, currentScore + (outcome === 'qualified' ? 15 : 10));
+              await admin
+                .from('contacts')
+                .update({ lead_score: nextScore })
+                .eq('id', contactId)
+                .eq('account_id', accountId);
+            }
           }
         } catch {
           // Best-effort CRM enrichment

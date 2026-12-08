@@ -1,0 +1,64 @@
+{
+  "$schema": "https://aka.ms/codetour-schema",
+  "title": "WACRM New-Joiner Architecture Tour",
+  "description": "Guided walkthrough of the Next.js + Supabase multi-tenant architecture, webhook pipeline, and new omnichannel, voice, and partner modules.",
+  "steps": [
+    {
+      "directory": "src",
+      "title": "Application Source Root",
+      "description": "Situation: All Next.js App Router pages, API route handlers, UI components, hooks, and domain libraries live under src/. Mechanism: Features are split into src/app/ for routing and src/lib/ for testable business logic. Implication: Business helpers stay unit-testable in Vitest without booting Next.js. Gotcha: SQL migrations live separately under supabase/migrations/, not in src/."
+    },
+    {
+      "file": "src/middleware.ts",
+      "line": 4,
+      "title": "Auth Gate & Protected Routes",
+      "description": "Situation: Every incoming navigation or protected API call passes through middleware(request). Mechanism: It checks protectedPaths (including /inbox, /calls, /partner, /admin, /settings) and refreshes Supabase SSR session cookies via supabase.auth.getUser(). Implication: Unauthenticated visitors cannot render dashboard routes, and adding a new dashboard route requires adding it to protectedPaths. Gotcha: /api/whatsapp/webhook and other external webhooks intentionally bypass session auth here and verify provider signatures instead."
+    },
+    {
+      "file": "src/hooks/use-auth.tsx",
+      "line": 48,
+      "title": "Client Auth, Tenant & Partner Attribution",
+      "description": "Situation: Authenticated dashboard pages consume workspace context from AuthProvider (AuthContextValue). Mechanism: Fetches the active profile, account_role, default_currency, and triggers best-effort /api/partner/track attribution if ?ref= or localStorage wacrm_partner_ref is set. Implication: Components know accountId and role without extra round trips. Gotcha: Wait for profileLoading === false before branching UI on accountRole."
+    },
+    {
+      "file": "src/lib/auth/account.ts",
+      "line": 106,
+      "title": "Server-Side Tenant & Role Helper",
+      "description": "Situation: Authenticated API routes under src/app/api/ resolve tenant ownership through getCurrentAccount() and requireRole(). Mechanism: Loads profile + account from Supabase SSR in one lookup, verifies minimum role (viewer/agent/admin/owner), and pairs with toErrorResponse(err) for consistent 401/403 JSON responses. Implication: Never trust accountId from client request bodies on user-facing routes. Gotcha: Webhooks and cron endpoints have no user cookie and must use explicit signature/secret verification plus supabaseAdmin()."
+    },
+    {
+      "file": "src/app/(dashboard)/inbox/page.tsx",
+      "line": 22,
+      "title": "Real-Time Omnichannel Inbox",
+      "description": "Situation: InboxPage is the primary agent workspace for WhatsApp, Instagram, and Messenger threads. Mechanism: Hydrates threads using CONVERSATION_SELECT + normalizeConversation, subscribes to Postgres changes via useRealtime(), and persists contact sidebar state in localStorage. Implication: Multi-channel conversations share one inbox UI keyed by (account_id, contact_id, channel). Gotcha: DB constraint uq_conversations_account_contact_channel (migration 042) must stay aligned with channel upsert logic."
+    },
+    {
+      "file": "src/app/api/whatsapp/webhook/route.ts",
+      "line": 257,
+      "title": "Inbound Webhook & Automation Dispatch",
+      "description": "Situation: Meta delivers inbound messages and status updates to POST /api/whatsapp/webhook. Mechanism: Verifies X-Hub-Signature-256 via verifyMetaWebhookSignature(), caches whatsapp_config lookups for 60s, and runs heavy fan-out (media checks, Flows, AI auto-reply, Automations, outbound webhooks) inside Next.js after(). Implication: Meta receives a fast 200 OK while background work runs up to maxDuration = 60s. Gotcha: Local decrypted tokens use ENCRYPTION_KEY from env."
+    },
+    {
+      "file": "src/app/api/partner/route.ts",
+      "line": 20,
+      "title": "Partner & Reseller Portal API",
+      "description": "Situation: Agencies enroll and view referral commissions on /partner via GET/POST /api/partner. Mechanism: Queries partners, partner_referrals, and partner_commissions scoped to userId and returns migrationPending: true if migration 044 has not run yet. Implication: Self-referrals are blocked in /api/partner/track and payouts are managed by superadmins in /admin. Gotcha: Partner status starts active unless paused by a platform admin."
+    },
+    {
+      "file": "src/app/api/admin/partners/route.ts",
+      "line": 44,
+      "title": "Platform Superadmin Controls",
+      "description": "Situation: Platform-wide tenant management lives behind /admin and /api/admin/*. Mechanism: Superadmin routes enforce isPlatformAdmin(user.email) against PLATFORM_ADMIN_EMAILS before using the service-role client — /api/admin/partners manages partner payouts while /api/admin/clients/[id] updates workspace subscriptions. Implication: Regular workspace owners receive 403 Forbidden here. Gotcha: Make sure PLATFORM_ADMIN_EMAILS is configured in Vercel production env vars."
+    },
+    {
+      "file": "vercel.json",
+      "line": 3,
+      "title": "Scheduled Cron Jobs",
+      "description": "Situation: Background SLA/snooze, flow delays, and drip automations run every 15 minutes via Vercel Schedules. Mechanism: Vercel invokes /api/inbox/cron, /api/flows/cron, and /api/automations/cron using CRON_SECRET / AUTOMATION_CRON_SECRET bearer auth. Implication: New recurring jobs belong here rather than client timers or legacy polling. Gotcha: Ensure CRON_SECRET and AUTOMATION_CRON_SECRET exist in all target Vercel environments."
+    },
+    {
+      "title": "Next Steps",
+      "description": "You now have the full path from middleware to API tenant helpers, omnichannel webhooks, partner billing, and Vercel cron schedules. Next: run npm.cmd test (Vitest config in vitest.config.ts) or review docs/UPGRADE_ZPEEVRE_SQL.md before deploying schema changes."
+    }
+  ]
+}
