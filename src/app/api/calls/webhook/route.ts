@@ -156,7 +156,7 @@ export async function POST(req: Request) {
         req.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ||
         queryToken;
 
-      if (expectedSecret && !verifyVoiceWebhookSecret(expectedSecret, headerSecret)) {
+      if (!expectedSecret || !verifyVoiceWebhookSecret(expectedSecret, headerSecret)) {
         return NextResponse.json({ error: 'Invalid voice webhook secret' }, { status: 401 });
       }
     }

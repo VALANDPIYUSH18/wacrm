@@ -102,7 +102,13 @@ export default function PartnerPortalPage() {
   }, []);
 
   useEffect(() => {
-    void loadPartner();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadPartner();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadPartner]);
 
   const referralUrl =

@@ -416,8 +416,9 @@ export default function AdminClientsPage() {
       <Tabs
         value={tab}
         onValueChange={(v) => setTab(v as 'clients' | 'audit' | 'partners')}
+        className="w-full min-w-0"
       >
-        <TabsList>
+        <TabsList className="h-auto max-w-full flex-wrap justify-start">
           <TabsTrigger value="clients" className="gap-1.5">
             <Activity className="h-3.5 w-3.5" />
             Workspaces &amp; Quotas

@@ -138,7 +138,13 @@ export default function CallsPage() {
   }, []);
 
   useEffect(() => {
-    void loadCalls();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadCalls();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadCalls]);
 
   const openCallModal = async () => {

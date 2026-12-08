@@ -104,7 +104,13 @@ export function VoiceConfigPanel() {
   }, []);
 
   useEffect(() => {
-    void loadConfig();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) void loadConfig();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadConfig]);
 
   const meta = VOICE_PROVIDERS[provider];

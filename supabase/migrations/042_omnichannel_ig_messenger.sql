@@ -56,6 +56,21 @@ ALTER TABLE conversations ADD COLUMN IF NOT EXISTS channel_thread_id TEXT;
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS trigger_source TEXT;
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS source_comment_id TEXT;
 
+-- Allow one conversation per (account, contact, channel) instead of one total
+ALTER TABLE conversations DROP CONSTRAINT IF EXISTS uq_conversations_account_contact;
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'uq_conversations_account_contact_channel'
+      AND conrelid = 'conversations'::regclass
+  ) THEN
+    ALTER TABLE conversations
+      ADD CONSTRAINT uq_conversations_account_contact_channel
+      UNIQUE (account_id, contact_id, channel);
+  END IF;
+END $$;
+
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS channel TEXT NOT NULL DEFAULT 'whatsapp'
   CHECK (channel IN ('whatsapp', 'instagram', 'messenger'));
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS external_message_id TEXT;
