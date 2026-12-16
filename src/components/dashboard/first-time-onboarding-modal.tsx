@@ -1,7 +1,9 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { toast } from 'sonner';
 import {
   Dialog,
   DialogContent,
@@ -35,10 +37,32 @@ const INDUSTRIES = [
 ];
 
 export function FirstTimeOnboardingModal() {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(1);
   const [industry, setIndustry] = useState(INDUSTRIES[0]);
   const [businessName, setBusinessName] = useState('');
+  const [seedingDemo, setSeedingDemo] = useState(false);
+
+  const handleLoadDemoData = async () => {
+    setSeedingDemo(true);
+    try {
+      const res = await fetch('/api/demo/seed', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not load demo data');
+      if (data.alreadySeeded) {
+        toast.info('Sample demo data is already loaded in this workspace.');
+      } else {
+        toast.success('Sample contacts, chats, deals & products loaded!');
+        router.refresh();
+      }
+      handleFinish();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to load demo data');
+    } finally {
+      setSeedingDemo(false);
+    }
+  };
 
   useEffect(() => {
     // Show only if user has never completed or dismissed the first-time modal
@@ -260,8 +284,18 @@ export function FirstTimeOnboardingModal() {
               </Badge>
             </div>
 
-            <DialogFooter className="pt-4 flex justify-center sm:justify-center w-full">
-              <Button onClick={handleFinish} className="w-full gap-1.5">
+            <DialogFooter className="pt-4 flex flex-col gap-2 sm:flex-row sm:justify-center w-full">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleLoadDemoData}
+                disabled={seedingDemo}
+                className="w-full sm:w-auto gap-1.5"
+              >
+                <Sparkles className="h-4 w-4 text-primary" />
+                {seedingDemo ? 'Loading Demo Data...' : 'Load Sample Demo Data'}
+              </Button>
+              <Button onClick={handleFinish} className="w-full sm:w-auto gap-1.5">
                 Go to Workspace Dashboard <ArrowRight className="h-4 w-4" />
               </Button>
             </DialogFooter>

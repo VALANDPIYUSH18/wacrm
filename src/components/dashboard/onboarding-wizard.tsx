@@ -1,7 +1,9 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { toast } from 'sonner';
 import { Card } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import {
@@ -70,6 +72,8 @@ function getDismissedServerSnapshot() {
 }
 
 export function OnboardingWizard() {
+  const router = useRouter();
+  const [seedingDemo, setSeedingDemo] = useState(false);
   const dismissed = useSyncExternalStore(
     subscribe,
     getDismissedSnapshot,
@@ -77,6 +81,25 @@ export function OnboardingWizard() {
   );
 
   if (dismissed) return null;
+
+  const handleLoadDemoData = async () => {
+    setSeedingDemo(true);
+    try {
+      const res = await fetch('/api/demo/seed', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not load demo data');
+      if (data.alreadySeeded) {
+        toast.info('Sample demo data is already loaded.');
+      } else {
+        toast.success('Sample contacts, chats, deals & products loaded!');
+        router.refresh();
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to load demo data');
+    } finally {
+      setSeedingDemo(false);
+    }
+  };
 
   const handleDismiss = () => {
     localStorage.setItem('wacrm_onboarding_dismissed', 'true');
@@ -103,7 +126,16 @@ export function OnboardingWizard() {
               Complete these {STEPS.length} simple steps to launch your WhatsApp CRM and start acquiring customers.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleLoadDemoData}
+              disabled={seedingDemo}
+              className="border-primary/30 bg-primary/10 hover:bg-primary/20 text-primary flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition disabled:opacity-50"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>{seedingDemo ? 'Loading Demo...' : 'Load Sample Demo Data'}</span>
+            </button>
             <Link
               href="/help"
               className="border-border bg-card hover:bg-muted text-foreground flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition"
