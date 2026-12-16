@@ -15,6 +15,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { MessageSquare, UsersRound, Loader2 } from "lucide-react";
+import { GoogleAuthButton } from "@/components/auth/google-auth-button";
+import { getPostAuthPath } from "@/lib/auth/redirect";
 
 function LoginFallback() {
   return (
@@ -48,11 +50,15 @@ function LoginPageInner() {
   // account. After a successful sign-in we send them to the join
   // page to accept rather than to /dashboard.
   const inviteToken = searchParams.get("invite");
+  const partnerRef = searchParams.get("ref")?.trim() || null;
+  const urlError = searchParams.get("error");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const displayError = error ?? urlError;
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,11 +77,7 @@ function LoginPageInner() {
       return;
     }
 
-    if (inviteToken) {
-      window.location.href = `/join/${encodeURIComponent(inviteToken)}`;
-    } else {
-      window.location.href = "/dashboard";
-    }
+    window.location.href = getPostAuthPath({ inviteToken, partnerRef });
   };
 
   return (
@@ -99,12 +101,29 @@ function LoginPageInner() {
           </CardDescription>
         </CardHeader>
         <CardContent>
+          {displayError && (
+            <div className="mb-4 rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+              {displayError}
+            </div>
+          )}
+
+          <GoogleAuthButton
+            mode="signin"
+            inviteToken={inviteToken}
+            partnerRef={partnerRef}
+            disabled={loading}
+            onError={setError}
+          />
+
+          <div className="relative my-5 flex items-center">
+            <div className="flex-1 border-t border-border" />
+            <span className="px-3 text-xs uppercase tracking-wider text-muted-foreground">
+              or continue with email
+            </span>
+            <div className="flex-1 border-t border-border" />
+          </div>
+
           <form onSubmit={handleLogin} className="flex flex-col gap-4">
-            {error && (
-              <div className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
-                {error}
-              </div>
-            )}
 
             <div className="flex flex-col gap-2">
               <Label htmlFor="email" className="text-muted-foreground">

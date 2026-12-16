@@ -56,4 +56,31 @@ describe('GET /auth/callback', () => {
     expect(response.status).toBe(307);
     expect(response.headers.get('location')).toContain('/login?error=');
   });
+
+  it('forwards OAuth error_description cleanly to login', async () => {
+    const request = new Request(
+      'https://wacrm-suwu.vercel.app/auth/callback?error=access_denied&error_description=User%20cancelled%20Google%20sign-in'
+    );
+    const response = await GET(request);
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe(
+      'https://wacrm-suwu.vercel.app/login?error=User%20cancelled%20Google%20sign-in'
+    );
+    expect(mockExchangeCodeForSession).not.toHaveBeenCalled();
+  });
+
+  it('preserves invite join path across OAuth callback', async () => {
+    mockExchangeCodeForSession.mockResolvedValue({ error: null });
+
+    const request = new Request(
+      'https://wacrm-suwu.vercel.app/auth/callback?code=oauth-code&next=%2Fjoin%2Finv-123'
+    );
+    const response = await GET(request);
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe(
+      'https://wacrm-suwu.vercel.app/join/inv-123'
+    );
+  });
 });

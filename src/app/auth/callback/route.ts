@@ -40,6 +40,15 @@ export async function GET(request: Request) {
   const targetPath = sanitizeRedirectPath(searchParams.get('next'));
   const redirectBase = getRedirectBase(request, origin);
 
+  const oauthError =
+    searchParams.get('error_description')?.trim() ||
+    searchParams.get('error')?.trim();
+  if (oauthError) {
+    return NextResponse.redirect(
+      `${redirectBase}/login?error=${encodeURIComponent(oauthError.slice(0, 200))}`
+    );
+  }
+
   if (code) {
     const supabase = await createClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);

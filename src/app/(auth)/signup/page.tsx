@@ -15,6 +15,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { MessageSquare, CheckCircle, UsersRound, Loader2 } from "lucide-react";
+import { GoogleAuthButton } from "@/components/auth/google-auth-button";
+import { buildAuthCallbackUrl, getPostAuthPath } from "@/lib/auth/redirect";
 
 function SignupFallback() {
   return (
@@ -82,15 +84,14 @@ function SignupPageInner() {
       }
     }
 
-    const dashboardNext = partnerRef
-      ? `/dashboard?ref=${encodeURIComponent(partnerRef)}`
-      : "/dashboard";
+    const postAuthPath = getPostAuthPath({ inviteToken, partnerRef });
 
     // Always set emailRedirectTo to the current origin so confirmation emails
     // route to the live production domain and exchange the auth code for a session.
-    const emailRedirectTo = inviteToken
-      ? `${window.location.origin}/auth/callback?next=${encodeURIComponent(`/join/${inviteToken}`)}`
-      : `${window.location.origin}/auth/callback?next=${encodeURIComponent(dashboardNext)}`;
+    const emailRedirectTo = buildAuthCallbackUrl(window.location.origin, {
+      inviteToken,
+      partnerRef,
+    });
 
     const { data, error } = await supabase.auth.signUp({
       email,
@@ -111,11 +112,7 @@ function SignupPageInner() {
 
     // If Supabase signed the user in immediately (email confirmation disabled or auto-confirm)
     if (data.session) {
-      if (inviteToken) {
-        window.location.href = `/join/${encodeURIComponent(inviteToken)}`;
-      } else {
-        window.location.href = dashboardNext;
-      }
+      window.location.href = postAuthPath;
       return;
     }
 
@@ -182,12 +179,29 @@ function SignupPageInner() {
           </CardDescription>
         </CardHeader>
         <CardContent>
+          {error && (
+            <div className="mb-4 rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+              {error}
+            </div>
+          )}
+
+          <GoogleAuthButton
+            mode="signup"
+            inviteToken={inviteToken}
+            partnerRef={partnerRef}
+            disabled={loading}
+            onError={setError}
+          />
+
+          <div className="relative my-5 flex items-center">
+            <div className="flex-1 border-t border-border" />
+            <span className="px-3 text-xs uppercase tracking-wider text-muted-foreground">
+              or sign up with email
+            </span>
+            <div className="flex-1 border-t border-border" />
+          </div>
+
           <form onSubmit={handleSignup} className="flex flex-col gap-4">
-            {error && (
-              <div className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
-                {error}
-              </div>
-            )}
 
             <div className="flex flex-col gap-2">
               <Label htmlFor="fullName" className="text-muted-foreground">
