@@ -6,6 +6,8 @@ import {
 } from '@/lib/rate-limit';
 import { lookupGstin } from '@/lib/gst/lookup';
 
+export const maxDuration = 20;
+
 function getClientIp(request: Request): string {
   const forwarded = request.headers.get('x-forwarded-for');
   if (forwarded) {

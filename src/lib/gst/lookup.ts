@@ -5,7 +5,7 @@ import {
   type GstProfileData,
 } from './gstin';
 
-const LOOKUP_TIMEOUT_MS = 6000;
+const LOOKUP_TIMEOUT_MS = 14000;
 
 export interface GstLookupOutcome {
   ok: boolean;
@@ -17,12 +17,24 @@ async function fetchJson(
   url: string,
   init: RequestInit = {}
 ): Promise<Record<string, unknown> | null> {
+  const headers = new Headers(init.headers);
+  if (!headers.has('Accept')) {
+    headers.set('Accept', 'application/json');
+  }
+  if (!headers.has('User-Agent')) {
+    headers.set('User-Agent', 'Mozilla/5.0 (compatible; WACRM/1.0)');
+  }
+
   const res = await fetch(url, {
     ...init,
+    headers,
     signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
     cache: 'no-store',
   });
-  if (!res.ok) return null;
+  if (!res.ok) {
+    console.warn(`[gst/lookup] provider HTTP ${res.status} for ${url.replace(/\/check\/[^/]+/, '/check/***')}`);
+    return null;
+  }
   const json = (await res.json().catch(() => null)) as Record<string, unknown> | null;
   return json;
 }

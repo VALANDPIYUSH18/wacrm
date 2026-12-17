@@ -8,6 +8,8 @@ import {
 import { decodeGstinMetadata, validateGstin } from '@/lib/gst/gstin';
 import { lookupGstin } from '@/lib/gst/lookup';
 
+export const maxDuration = 20;
+
 interface SaveGstBody {
   gstin?: unknown;
   businessName?: unknown;
