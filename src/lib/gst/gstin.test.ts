@@ -82,4 +82,27 @@ describe('GSTIN parser, checksum, and normalizer', () => {
     expect(profile?.address).toContain('402, Trade Tower');
     expect(profile?.pan).toBe('AABCU9603R');
   });
+
+  it('keeps clean stateName instead of overwriting with raw stj jurisdiction string', () => {
+    const validGstin = makeValidGstin('27AABCU9603R1Z');
+    const profile = normalizeGstApiPayload(validGstin, {
+      flag: true,
+      data: {
+        lgnm: 'ACME MOTORS LIMITED',
+        tradeNam: 'ACME MOTORS LIMITED',
+        stj: 'State - Maharashtra,Zone - PUNE_SOUTH_WEST,Division - PUNE_NORTH_WEST',
+        sts: 'Active',
+        dty: 'Regular',
+        ctb: 'Public Limited Company',
+        rgdt: '01/07/2017',
+        pradr: {
+          adr: 'Chikhali Road, Pune, Maharashtra, 411062',
+          addr: { stcd: 'Maharashtra' },
+        },
+      },
+    });
+
+    expect(profile?.stateName).toBe('Maharashtra');
+    expect(profile?.address).toBe('Chikhali Road, Pune, Maharashtra, 411062');
+  });
 });

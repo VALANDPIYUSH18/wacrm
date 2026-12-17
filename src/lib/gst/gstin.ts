@@ -248,7 +248,7 @@ export function normalizeGstApiPayload(
   const legalName = pickStr(inner.lgnm, inner.legalName, inner.legal_name, inner.name);
   const tradeName = pickStr(inner.tradeNam, inner.tradeName, inner.trade_name);
   const status = pickStr(inner.sts, inner.status, inner.gstStatus);
-  const taxpayerType = pickStr(inner.dty, inner.taxpayerType, inner.taxpayer_type);
+  const taxpayerType = pickStr(inner.dty, inner.pty, inner.taxpayerType, inner.taxpayer_type);
   const entityType =
     pickStr(inner.ctb, inner.constitution, inner.entityType, inner.entity_type) ??
     base.entityType;
@@ -262,8 +262,17 @@ export function normalizeGstApiPayload(
     formatGstAddress(inner.principalPlaceOfBusiness) ??
     pickStr(inner.address, inner.adr);
 
+  const pradrObj =
+    inner.pradr && typeof inner.pradr === 'object'
+      ? (inner.pradr as Record<string, unknown>)
+      : null;
+  const pradrAddr =
+    pradrObj?.addr && typeof pradrObj.addr === 'object'
+      ? (pradrObj.addr as Record<string, unknown>)
+      : null;
   const stateName =
-    pickStr(inner.stj, inner.state, inner.stateName) ?? base.stateName;
+    base.stateName ??
+    pickStr(pradrAddr?.stcd, inner.state, inner.stateName);
 
   if (!legalName && !tradeName && !address && !status) {
     return null;
