@@ -25,6 +25,9 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { useAuth } from '@/hooks/use-auth';
+import { GstLookupField } from '@/components/auth/gst-lookup-field';
+import type { GstProfileData } from '@/lib/gst/gstin';
 
 const INDUSTRIES = [
   'Jewellery & Luxury Retail',
@@ -38,11 +41,65 @@ const INDUSTRIES = [
 
 export function FirstTimeOnboardingModal() {
   const router = useRouter();
+  const { account, canEditSettings, refreshProfile } = useAuth();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(1);
   const [industry, setIndustry] = useState(INDUSTRIES[0]);
+  const [gstin, setGstin] = useState('');
+  const [gstProfile, setGstProfile] = useState<GstProfileData | null>(null);
   const [businessName, setBusinessName] = useState('');
+  const [savingBusiness, setSavingBusiness] = useState(false);
   const [seedingDemo, setSeedingDemo] = useState(false);
+
+  const handleGstProfileFetched = (fetched: GstProfileData | null) => {
+    setGstProfile(fetched);
+    if (!fetched) return;
+    const autoName = fetched.tradeName || fetched.legalName;
+    if (autoName && !businessName.trim()) {
+      setBusinessName(autoName);
+    }
+  };
+
+  const handleStep1Continue = async () => {
+    const trimmedBiz = businessName.trim();
+    if (canEditSettings && (gstin.trim() || gstProfile || trimmedBiz)) {
+      setSavingBusiness(true);
+      try {
+        const res = await fetch('/api/account/gst', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            gstin: gstProfile?.gstin ?? (gstin.trim() || null),
+            businessName: trimmedBiz || null,
+            legalName: gstProfile?.legalName ?? null,
+            tradeName: gstProfile?.tradeName ?? (trimmedBiz || null),
+            stateName: gstProfile?.stateName ?? null,
+            address: gstProfile?.address ?? null,
+            entityType: gstProfile?.entityType ?? null,
+            status: gstProfile?.status ?? null,
+            taxpayerType: gstProfile?.taxpayerType ?? null,
+            registrationDate: gstProfile?.registrationDate ?? null,
+            autoFetch: false,
+          }),
+        });
+        if (!res.ok) {
+          const data = (await res.json().catch(() => null)) as { error?: string } | null;
+          toast.error(data?.error || 'Could not save GST business profile');
+          return;
+        }
+        await refreshProfile();
+        if (gstProfile || gstin.trim()) {
+          toast.success('Workspace business & GST profile saved!');
+        }
+      } catch {
+        toast.error('Failed to save business profile');
+        return;
+      } finally {
+        setSavingBusiness(false);
+      }
+    }
+    setStep(2);
+  };
 
   const handleLoadDemoData = async () => {
     setSeedingDemo(true);
@@ -111,11 +168,22 @@ export function FirstTimeOnboardingModal() {
             </DialogHeader>
 
             <div className="space-y-3 pt-2">
+              {canEditSettings && !account?.gstin && (
+                <GstLookupField
+                  value={gstin}
+                  onChange={setGstin}
+                  onProfileFetched={handleGstProfileFetched}
+                  disabled={savingBusiness}
+                  label="GST Number / GSTIN (Optional — auto-fills business profile)"
+                  compact
+                />
+              )}
+
               <div>
                 <label className="text-xs font-medium text-foreground block mb-1">Business / Brand Name</label>
                 <input
                   type="text"
-                  placeholder="e.g. Tanisha Jewellers, Apex Coaching"
+                  placeholder={account?.name || 'e.g. Tanisha Jewellers, Apex Coaching'}
                   value={businessName}
                   onChange={(e) => setBusinessName(e.target.value)}
                   className="w-full text-sm rounded-lg border border-border bg-background px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
@@ -147,8 +215,8 @@ export function FirstTimeOnboardingModal() {
               <Button variant="ghost" size="sm" onClick={handleDismiss}>
                 Skip Setup
               </Button>
-              <Button size="sm" onClick={() => setStep(2)} className="gap-1.5">
-                Continue <ArrowRight className="h-3.5 w-3.5" />
+              <Button size="sm" onClick={() => void handleStep1Continue()} disabled={savingBusiness} className="gap-1.5">
+                {savingBusiness ? 'Saving...' : 'Continue'} <ArrowRight className="h-3.5 w-3.5" />
               </Button>
             </DialogFooter>
           </div>

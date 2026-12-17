@@ -159,6 +159,10 @@ export const RATE_LIMITS = {
    *  key past the provider's own rate limit. 60/min ≈ three busy agents
    *  drafting flat-out. */
   aiDraftAccount: { limit: 60, windowMs: 60_000 },
+  /** Public GSTIN lookup on /signup and onboarding. 20/min per IP stops
+   *  automated scraping / quota burn on external GSP keys while letting
+   *  a human correct typos comfortably. */
+  gstLookup: { limit: 20, windowMs: 60_000 },
 } as const;
 
 /** Test-only helper. Clears the in-memory state so unit tests don't

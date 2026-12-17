@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Upload, Trash2, Mail, CircleAlert } from 'lucide-react';
+import { Loader2, Upload, Trash2, Mail, CircleAlert, Building2 } from 'lucide-react';
 
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
+import { GstLookupField } from '@/components/auth/gst-lookup-field';
+import type { GstProfileData } from '@/lib/gst/gstin';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -31,7 +33,7 @@ const ALLOWED_MIME = new Set([
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function ProfileForm() {
-  const { user, profile, refreshProfile } = useAuth();
+  const { user, profile, account, canEditSettings, refreshProfile } = useAuth();
   const supabase = createClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -42,6 +44,79 @@ export function ProfileForm() {
   const [removeAvatar, setRemoveAvatar] = useState(false);
   const [saving, setSaving] = useState(false);
   const [emailChangePending, setEmailChangePending] = useState(false);
+
+  const [gstin, setGstin] = useState('');
+  const [businessName, setBusinessName] = useState('');
+  const [legalName, setLegalName] = useState('');
+  const [gstState, setGstState] = useState('');
+  const [gstAddress, setGstAddress] = useState('');
+  const [fetchedGst, setFetchedGst] = useState<GstProfileData | null>(null);
+  const [savingGst, setSavingGst] = useState(false);
+
+  useEffect(() => {
+    if (!account) return;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      setGstin(account.gstin ?? '');
+      setBusinessName(account.gst_trade_name ?? account.name ?? '');
+      setLegalName(account.gst_legal_name ?? '');
+      setGstState(account.gst_state ?? '');
+      setGstAddress(account.gst_address ?? '');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [account]);
+
+  const handleGstProfileFetched = (data: GstProfileData | null) => {
+    setFetchedGst(data);
+    if (!data) return;
+    if (data.tradeName || data.legalName) {
+      setBusinessName(data.tradeName ?? data.legalName ?? '');
+    }
+    if (data.legalName) setLegalName(data.legalName);
+    if (data.stateName) setGstState(data.stateName);
+    if (data.address) setGstAddress(data.address);
+  };
+
+  const onSaveGst = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canEditSettings) return;
+    setSavingGst(true);
+    try {
+      const res = await fetch('/api/account/gst', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          gstin: gstin.trim() || null,
+          businessName: businessName.trim() || null,
+          legalName: legalName.trim() || null,
+          tradeName: businessName.trim() || null,
+          stateName: gstState.trim() || null,
+          address: gstAddress.trim() || null,
+          entityType: fetchedGst?.entityType ?? account?.gst_entity_type ?? null,
+          status: fetchedGst?.status ?? account?.gst_status ?? null,
+          taxpayerType: fetchedGst?.taxpayerType ?? account?.gst_taxpayer_type ?? null,
+          registrationDate:
+            fetchedGst?.registrationDate ?? account?.gst_registration_date ?? null,
+          autoFetch: false,
+        }),
+      });
+      const payload = (await res.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        throw new Error(payload?.error || 'Could not save business GST profile');
+      }
+      await refreshProfile();
+      toast.success('Business & GST profile saved');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to save GST profile');
+    } finally {
+      setSavingGst(false);
+    }
+  };
 
   // Seed form state once the profile loads.
   useEffect(() => {
@@ -355,6 +430,125 @@ export function ProfileForm() {
           </Button>
         </div>
       </form>
+
+      {/* Workspace Business & GST Profile */}
+      {account && (
+        <form onSubmit={onSaveGst} className="mt-10 space-y-4">
+          <div className="space-y-1">
+            <h3 className="flex items-center gap-2 text-lg font-semibold text-foreground">
+              <Building2 className="size-4 text-primary" />
+              Business &amp; GST Profile
+            </h3>
+            <p className="text-sm text-muted-foreground">
+              Enter your 15-character GSTIN to auto-fetch PAN, State, and registered business details for this workspace.
+            </p>
+          </div>
+
+          <Card>
+            <CardContent className="space-y-4 pt-6">
+              <GstLookupField
+                value={gstin}
+                onChange={setGstin}
+                onProfileFetched={handleGstProfileFetched}
+                disabled={savingGst || !canEditSettings}
+                label="Workspace GSTIN"
+              />
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="gst-trade-name" className="text-foreground">
+                    Business / Trade Name
+                  </Label>
+                  <Input
+                    id="gst-trade-name"
+                    value={businessName}
+                    onChange={(e) => setBusinessName(e.target.value)}
+                    placeholder="Acme Enterprises"
+                    maxLength={120}
+                    disabled={savingGst || !canEditSettings}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="gst-legal-name" className="text-foreground">
+                    Registered Legal Name
+                  </Label>
+                  <Input
+                    id="gst-legal-name"
+                    value={legalName}
+                    onChange={(e) => setLegalName(e.target.value)}
+                    placeholder="Acme Enterprises Pvt Ltd"
+                    maxLength={180}
+                    disabled={savingGst || !canEditSettings}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="gst-state" className="text-foreground">
+                    State / Jurisdiction
+                  </Label>
+                  <Input
+                    id="gst-state"
+                    value={gstState}
+                    onChange={(e) => setGstState(e.target.value)}
+                    placeholder="Maharashtra"
+                    maxLength={100}
+                    disabled={savingGst || !canEditSettings}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-foreground">PAN &amp; Constitution</Label>
+                  <Input
+                    readOnly
+                    value={
+                      fetchedGst?.pan || account.gst_pan
+                        ? `${fetchedGst?.pan ?? account.gst_pan} · ${fetchedGst?.entityType ?? account.gst_entity_type ?? 'Business'}`
+                        : 'Auto-filled from GSTIN'
+                    }
+                    className="bg-muted text-muted-foreground"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="gst-address" className="text-foreground">
+                  Principal Place of Business Address
+                </Label>
+                <Input
+                  id="gst-address"
+                  value={gstAddress}
+                  onChange={(e) => setGstAddress(e.target.value)}
+                  placeholder="Registered office address"
+                  maxLength={400}
+                  disabled={savingGst || !canEditSettings}
+                />
+              </div>
+
+              {!canEditSettings && (
+                <p className="text-xs text-muted-foreground">
+                  Only workspace admins or owners can update GST profile details.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          {canEditSettings && (
+            <div className="flex justify-end">
+              <Button type="submit" disabled={savingGst}>
+                {savingGst ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" />
+                    Saving GST profile…
+                  </>
+                ) : (
+                  'Save GST profile'
+                )}
+              </Button>
+            </div>
+          )}
+        </form>
+      )}
     </section>
   );
 }

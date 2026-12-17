@@ -11,6 +11,7 @@ interface GoogleAuthButtonProps {
   inviteToken?: string | null;
   partnerRef?: string | null;
   disabled?: boolean;
+  onBeforeRedirect?: () => void;
   onError?: (message: string | null) => void;
 }
 
@@ -23,6 +24,7 @@ export function GoogleAuthButton({
   inviteToken,
   partnerRef,
   disabled = false,
+  onBeforeRedirect,
   onError,
 }: GoogleAuthButtonProps) {
   const [loading, setLoading] = useState(false);
@@ -30,6 +32,7 @@ export function GoogleAuthButton({
   const handleGoogleAuth = async () => {
     onError?.(null);
     setLoading(true);
+    onBeforeRedirect?.();
 
     const cleanRef = partnerRef?.trim();
     if (cleanRef && typeof window !== "undefined") {

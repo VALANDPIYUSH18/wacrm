@@ -43,6 +43,18 @@ interface AccountSummary {
   /** Default deal currency (ISO-4217). NOT NULL DEFAULT 'USD' in the
    *  DB (migration 021); narrowed to DEFAULT_CURRENCY when absent. */
   default_currency: string;
+  gstin?: string | null;
+  gst_legal_name?: string | null;
+  gst_trade_name?: string | null;
+  gst_pan?: string | null;
+  gst_state?: string | null;
+  gst_state_code?: string | null;
+  gst_address?: string | null;
+  gst_status?: string | null;
+  gst_taxpayer_type?: string | null;
+  gst_entity_type?: string | null;
+  gst_registration_date?: string | null;
+  gst_verified_at?: string | null;
 }
 
 interface AuthContextValue {
@@ -169,9 +181,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (data.account_id) {
           const { data: account, error: accountErr } = await supabase
             .from("accounts")
-            // default_currency added in migration 021; narrowed to the
-            // USD fallback below for older schemas where it reads null.
-            .select("id, name, default_currency")
+            // default_currency (021) + gst_* columns (048)
+            .select(
+              "id, name, default_currency, gstin, gst_legal_name, gst_trade_name, gst_pan, gst_state, gst_state_code, gst_address, gst_status, gst_taxpayer_type, gst_entity_type, gst_registration_date, gst_verified_at"
+            )
             .eq("id", data.account_id)
             .maybeSingle();
           if (accountErr) {
@@ -186,6 +199,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               id: account.id,
               name: account.name,
               default_currency: account.default_currency ?? DEFAULT_CURRENCY,
+              gstin: account.gstin ?? null,
+              gst_legal_name: account.gst_legal_name ?? null,
+              gst_trade_name: account.gst_trade_name ?? null,
+              gst_pan: account.gst_pan ?? null,
+              gst_state: account.gst_state ?? null,
+              gst_state_code: account.gst_state_code ?? null,
+              gst_address: account.gst_address ?? null,
+              gst_status: account.gst_status ?? null,
+              gst_taxpayer_type: account.gst_taxpayer_type ?? null,
+              gst_entity_type: account.gst_entity_type ?? null,
+              gst_registration_date: account.gst_registration_date ?? null,
+              gst_verified_at: account.gst_verified_at ?? null,
             };
           }
         }
@@ -215,7 +240,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
         setAccount(accountRow);
 
-        // Best-effort partner referral attribution on first authenticated load.
+        // Best-effort partner referral & pending GST profile attribution
+        // on first authenticated load (covers Google OAuth signups).
         if (typeof window !== "undefined" && accountRow) {
           try {
             const urlRef = new URLSearchParams(window.location.search).get("ref");
@@ -228,6 +254,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ code: refCode }),
               }).catch(() => {});
+            }
+
+            const pendingGstRaw = localStorage.getItem("wacrm_pending_gst");
+            if (pendingGstRaw && !accountRow.gstin) {
+              localStorage.removeItem("wacrm_pending_gst");
+              const parsedGst = JSON.parse(pendingGstRaw) as Record<string, unknown>;
+              void fetch("/api/account/gst", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(parsedGst),
+              })
+                .then((res) => (res.ok ? res.json() : null))
+                .then((payload: { account?: AccountSummary } | null) => {
+                  if (payload?.account) {
+                    setAccount(payload.account);
+                  }
+                })
+                .catch(() => {});
+            } else if (pendingGstRaw) {
+              localStorage.removeItem("wacrm_pending_gst");
             }
           } catch {
             // Ignore storage/URL errors

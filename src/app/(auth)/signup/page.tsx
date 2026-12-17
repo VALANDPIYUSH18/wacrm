@@ -16,7 +16,9 @@ import {
 } from "@/components/ui/card";
 import { MessageSquare, CheckCircle, UsersRound, Loader2 } from "lucide-react";
 import { GoogleAuthButton } from "@/components/auth/google-auth-button";
+import { GstLookupField } from "@/components/auth/gst-lookup-field";
 import { buildAuthCallbackUrl, getPostAuthPath } from "@/lib/auth/redirect";
+import { validateGstin, type GstProfileData } from "@/lib/gst/gstin";
 
 function SignupFallback() {
   return (
@@ -52,6 +54,8 @@ function SignupPageInner() {
   const partnerRef = searchParams.get("ref")?.trim() || null;
 
   const [fullName, setFullName] = useState("");
+  const [gstin, setGstin] = useState("");
+  const [gstProfile, setGstProfile] = useState<GstProfileData | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -59,6 +63,40 @@ function SignupPageInner() {
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const supabase = createClient();
+
+  const handleGstProfileFetched = (fetched: GstProfileData | null) => {
+    setGstProfile(fetched);
+    if (!fetched) return;
+    const autoName = fetched.tradeName || fetched.legalName;
+    if (autoName && !fullName.trim()) {
+      setFullName(autoName);
+    }
+  };
+
+  const stashPendingGstForOAuth = () => {
+    if (typeof window === "undefined") return;
+    const cleanGstin = gstin.trim();
+    if (!cleanGstin && !gstProfile) return;
+    try {
+      localStorage.setItem(
+        "wacrm_pending_gst",
+        JSON.stringify({
+          gstin: gstProfile?.gstin ?? cleanGstin,
+          legalName: gstProfile?.legalName,
+          tradeName: gstProfile?.tradeName,
+          stateName: gstProfile?.stateName,
+          address: gstProfile?.address,
+          entityType: gstProfile?.entityType,
+          status: gstProfile?.status,
+          taxpayerType: gstProfile?.taxpayerType,
+          registrationDate: gstProfile?.registrationDate,
+          autoFetch: !gstProfile,
+        })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,6 +110,14 @@ function SignupPageInner() {
     if (password.length < 6) {
       setError("Password must be at least 6 characters");
       return;
+    }
+
+    if (gstin.trim()) {
+      const check = validateGstin(gstin);
+      if (!check.valid) {
+        setError(check.error || "Please enter a valid 15-character GSTIN or leave it blank.");
+        return;
+      }
     }
 
     setLoading(true);
@@ -99,6 +145,22 @@ function SignupPageInner() {
       options: {
         data: {
           full_name: fullName,
+          ...(gstProfile
+            ? {
+                gstin: gstProfile.gstin,
+                gst_legal_name: gstProfile.legalName ?? undefined,
+                gst_trade_name: gstProfile.tradeName ?? undefined,
+                gst_pan: gstProfile.pan,
+                gst_state: gstProfile.stateName ?? undefined,
+                gst_state_code: gstProfile.stateCode,
+                gst_address: gstProfile.address ?? undefined,
+                gst_status: gstProfile.status ?? undefined,
+                gst_taxpayer_type: gstProfile.taxpayerType ?? undefined,
+                gst_entity_type: gstProfile.entityType ?? undefined,
+                gst_registration_date: gstProfile.registrationDate ?? undefined,
+                gst_verified: gstProfile.source === "live_api" ? "true" : "false",
+              }
+            : {}),
         },
         emailRedirectTo,
       },
@@ -190,6 +252,7 @@ function SignupPageInner() {
             inviteToken={inviteToken}
             partnerRef={partnerRef}
             disabled={loading}
+            onBeforeRedirect={stashPendingGstForOAuth}
             onError={setError}
           />
 
@@ -202,15 +265,25 @@ function SignupPageInner() {
           </div>
 
           <form onSubmit={handleSignup} className="flex flex-col gap-4">
+            {!inviteToken && (
+              <GstLookupField
+                value={gstin}
+                onChange={setGstin}
+                onProfileFetched={handleGstProfileFetched}
+                disabled={loading}
+                label="Business GSTIN (Optional — auto-fills profile)"
+                compact
+              />
+            )}
 
             <div className="flex flex-col gap-2">
               <Label htmlFor="fullName" className="text-muted-foreground">
-                Full name
+                Full name or Business name
               </Label>
               <Input
                 id="fullName"
                 type="text"
-                placeholder="John Doe"
+                placeholder="John Doe or Acme Enterprises"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 required
