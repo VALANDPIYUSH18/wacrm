@@ -15,8 +15,10 @@ import {
   FileText,
   DollarSign,
   Package,
+  Plus,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import {
   Card,
@@ -47,6 +49,16 @@ export default function ApprovalsPage() {
   const [actionType, setActionType] = useState<'approved' | 'rejected'>('approved');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  // Create new approval request modal state
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newRequestType, setNewRequestType] = useState<
+    'price_override' | 'refund' | 'catalog_price_change' | 'bulk_broadcast' | 'contract_signature'
+  >('price_override');
+  const [newEntityId, setNewEntityId] = useState('');
+  const [newValueInput, setNewValueInput] = useState('');
+  const [newReasonInput, setNewReasonInput] = useState('');
+  const [creating, setCreating] = useState(false);
 
   const fetchApprovals = useCallback(async () => {
     try {
@@ -106,6 +118,61 @@ export default function ApprovalsPage() {
     }
   };
 
+  const handleCreateRequest = async () => {
+    if (!newEntityId.trim()) {
+      toast.error('Please enter the target ID (Deal, Product, Order, or Broadcast UUID)');
+      return;
+    }
+    setCreating(true);
+    try {
+      const entityTypeMap = {
+        price_override: 'deal',
+        catalog_price_change: 'product',
+        refund: 'order',
+        bulk_broadcast: 'broadcast',
+        contract_signature: 'contract',
+      } as const;
+
+      const requestedPayload: Record<string, unknown> = {
+        reason: newReasonInput.trim() || 'Requested via Approvals portal',
+      };
+      const numericVal = Number(newValueInput);
+      if (newValueInput.trim() !== '' && !Number.isNaN(numericVal)) {
+        if (newRequestType === 'catalog_price_change') {
+          requestedPayload.newPrice = numericVal;
+        } else if (newRequestType === 'price_override') {
+          requestedPayload.overridePrice = numericVal;
+        } else {
+          requestedPayload.amount = numericVal;
+        }
+      }
+
+      const res = await fetch('/api/approvals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          requestType: newRequestType,
+          entityType: entityTypeMap[newRequestType],
+          entityId: newEntityId.trim(),
+          requestedPayload,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Failed to submit approval request');
+
+      toast.success('Approval request submitted for manager review');
+      setCreateOpen(false);
+      setNewEntityId('');
+      setNewValueInput('');
+      setNewReasonInput('');
+      void fetchApprovals();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to submit request');
+    } finally {
+      setCreating(false);
+    }
+  };
+
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'approved':
@@ -158,8 +225,8 @@ export default function ApprovalsPage() {
           </p>
         </div>
 
-        {/* Filter controls */}
-        <div className="flex items-center gap-2">
+        {/* Filter & Submit controls */}
+        <div className="flex flex-wrap items-center gap-2">
           <Filter className="h-4 w-4 text-muted-foreground" />
           <div className="inline-flex rounded-lg border border-border p-1 bg-muted/40">
             {(['pending', 'approved', 'rejected', 'all'] as const).map((filter) => (
@@ -176,6 +243,9 @@ export default function ApprovalsPage() {
               </button>
             ))}
           </div>
+          <Button size="sm" onClick={() => setCreateOpen(true)}>
+            <Plus className="h-4 w-4 mr-1" /> Submit Request
+          </Button>
         </div>
       </div>
 
@@ -289,6 +359,95 @@ export default function ApprovalsPage() {
           ))}
         </div>
       )}
+
+      {/* Create Approval Request Dialog */}
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Submit Approval Request</DialogTitle>
+            <DialogDescription>
+              Submit a 4-eyes approval request. Another admin/owner must approve before the update takes effect.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 py-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="req-type">Request Type</Label>
+              <select
+                id="req-type"
+                value={newRequestType}
+                onChange={(e) =>
+                  setNewRequestType(
+                    e.target.value as
+                      | 'price_override'
+                      | 'refund'
+                      | 'catalog_price_change'
+                      | 'bulk_broadcast'
+                      | 'contract_signature'
+                  )
+                }
+                className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+              >
+                <option value="price_override">Deal Price Override</option>
+                <option value="catalog_price_change">Catalog Product Price Change</option>
+                <option value="refund">Order Refund</option>
+                <option value="bulk_broadcast">Bulk Broadcast</option>
+                <option value="contract_signature">Contract Signature</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="req-entity-id">Target Record ID (UUID)</Label>
+              <Input
+                id="req-entity-id"
+                value={newEntityId}
+                onChange={(e) => setNewEntityId(e.target.value)}
+                placeholder="Paste deal, product, or order UUID"
+              />
+            </div>
+
+            {(newRequestType === 'price_override' ||
+              newRequestType === 'catalog_price_change' ||
+              newRequestType === 'refund') && (
+              <div className="space-y-1.5">
+                <Label htmlFor="req-value">
+                  {newRequestType === 'refund' ? 'Refund Amount' : 'New / Override Price'}
+                </Label>
+                <Input
+                  id="req-value"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={newValueInput}
+                  onChange={(e) => setNewValueInput(e.target.value)}
+                  placeholder="e.g. 1499.00"
+                />
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <Label htmlFor="req-reason">Business Justification</Label>
+              <Textarea
+                id="req-reason"
+                value={newReasonInput}
+                onChange={(e) => setNewReasonInput(e.target.value)}
+                placeholder="Explain why this change or refund is needed..."
+                rows={3}
+              />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCreateOpen(false)} disabled={creating}>
+              Cancel
+            </Button>
+            <Button onClick={handleCreateRequest} disabled={creating}>
+              {creating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Submit for Review
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Review Dialog */}
       <Dialog open={!!selectedRequest} onOpenChange={(open) => !open && setSelectedRequest(null)}>

@@ -1,6 +1,6 @@
 # WACRM — Complete Platform Documentation
 
-**Version:** `0.7.0`  
+**Version:** `0.9.0`  
 **Live Production URL:** https://wacrm-peach-iota.vercel.app  
 **GitHub Repository:** https://github.com/VALANDPIYUSH18/wacrm/tree/orante  
 **Supabase Project Ref:** `ivjslfjmayfwjxubrkuk`
@@ -15,10 +15,10 @@
 | :--- | :--- |
 | **Frontend & UI** | Next.js `16.2.6` (App Router), React `19.2.4`, TypeScript, Tailwind CSS `v4`, shadcn / Base UI, Recharts `3.8.1`, React Flow (`@xyflow/react` `12.11.0`), Dagre |
 | **Backend APIs** | Next.js Route Handlers (`src/app/api/*`), `@supabase/ssr` `0.12.0`, `@supabase/supabase-js` `2.107.0` |
-| **Database & Auth** | Supabase PostgreSQL (`48` SQL migrations), Row-Level Security (`RLS`), Supabase Auth (Email/Password + Google OAuth PKCE), Supabase Realtime, Storage, `pgvector` |
+| **Database & Auth** | Supabase PostgreSQL (`53` SQL migrations), Row-Level Security (`RLS`), Supabase Auth (Email/Password + Google OAuth PKCE), Supabase Realtime, Storage, `pgvector` |
 | **Messaging & AI** | Meta WhatsApp Cloud API (`v21.0`), Instagram DM & Facebook Messenger Graph APIs, BYOK OpenAI / Anthropic AI Replies & RAG, Outbound AI Voice |
 | **Payments & Tax** | Razorpay & Stripe Payment Links + SaaS Subscriptions, Live Indian GSTIN Validation & Auto-Fill (`GSTINCheck` / `Sandbox.co.in` / `AppyFlow` + offline Mod-36 decoder) |
-| **Testing & Hosting** | Vitest `4.1.9` (`106` test files, `763` tests), ESLint `9`, Vercel Production Hosting |
+| **Testing & Hosting** | Vitest `4.1.12` (`109` test files, `774` tests), ESLint `9`, Vercel Production Hosting |
 
 ---
 
@@ -47,13 +47,13 @@ wacrm/
 │   │   │   ├── products/ & orders/    # Product catalog, payment links, orders & invoices
 │   │   │   ├── calls/                 # AI Voice calling dashboard & logs
 │   │   │   ├── partner/               # Partner referral links & commission ledger
-│   │   │   ├── approvals/ & inventory/# 4-Eyes Manager governance & inventory tracking
-│   │   │   ├── settings/              # Profile + GST, WhatsApp, IG/Messenger, Billing, Members, API Keys
+│   │   │   ├── approvals/ & inventory/# 4-Eyes Manager governance & multi-warehouse inventory
+│   │   │   ├── settings/              # Profile + GST, WhatsApp, IG/Messenger, Billing, Members (Leave), API Keys
 │   │   │   └── admin/                 # Platform Superadmin console (clients, plan editor, audit logs)
 │   │   └── api/                       # Backend Route Handlers (health, meta, gst, webhooks, v1, etc.)
 │   ├── components/                    # Reusable UI modules (auth, dashboard, inbox, flows, settings, ui)
 │   └── lib/                           # Domain logic (gst, whatsapp, ai, flows, commerce, auth, webhooks)
-├── supabase/migrations/               # Sequential SQL migrations 001 through 048
+├── supabase/migrations/               # Sequential SQL migrations 001 through 053
 └── docs/                              # Architecture audits, user stories, playbooks, manuals & API guides
 ```
 
@@ -105,6 +105,7 @@ Migrations live in `supabase/migrations/` and run in numeric order:
 - **`046_free_trial_growth.sql`**: Auto-provisions 14-day `growth` trial on new account creation.
 - **`047_google_oauth_profile_name.sql`**: Adds `name` fallback for Google OAuth signups in `handle_new_user()`.
 - **`048_gst_business_profile.sql`**: Adds GST columns (`gstin`, `gst_legal_name`, `gst_trade_name`, `gst_pan`, `gst_state`, `gst_state_code`, `gst_address`, `gst_status`, `gst_taxpayer_type`, `gst_entity_type`, `gst_registration_date`, `gst_verified_at`) to `accounts` and updates `handle_new_user()` to populate them with `default_currency = 'INR'`.
+- **`049`–`053`**: Team-scoped `message_templates` unique index (`049`), contact `phone_country` auto-derivation (`050`), `referral_source` tracking (`051`), self-service `leave_account()` RPC (`052`), and private `chat-media`/`flow-media` storage RLS (`053`).
 
 ---
 
@@ -136,7 +137,7 @@ See [`.env.local.example`](../.env.local.example) for full descriptions:
 npm install
 npm run typecheck    # TypeScript check (tsc --noEmit)
 npm run lint         # ESLint check
-npm test             # Vitest suite (106 files, 763 tests)
+npm test             # Vitest suite (109 files, 774 tests)
 npm run build        # Production Next.js build
 ```
 

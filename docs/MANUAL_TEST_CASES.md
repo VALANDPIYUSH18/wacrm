@@ -183,3 +183,27 @@ This manual test suite provides exact browser verification steps, inputs, expect
 * **Test Action:** Manually rename an existing contact in CRM, then send an inbound WhatsApp message with a different profile `pushName` from that same phone number.
 * **Expected UI:** The CRM inbox continues to show the team-saved contact name rather than overwriting it with the WhatsApp profile name.
 * **Database Check:** `contacts.name` keeps the saved CRM value after inbound webhook processing.
+
+### 27. Multi-Location Warehouse Inventory & Transfer
+* **URL:** `/inventory`
+* **Test Action:** Initialize stock for a product in `Main Warehouse`, then click **Transfer Stock** to move units to `Surat Branch`.
+* **Expected UI:** Source warehouse decreases atomically, destination warehouse increases cleanly, and low-stock alert badge updates.
+* **Database Check:** `inventory_items` balances match and `audit_logs` records `inventory.transferred`.
+
+### 28. Contacts Country Filter & Referral Source
+* **URL:** `/contacts`
+* **Test Action:** Filter contacts by **India (+91)** and **Click-to-WhatsApp Ad** (`ctwa_ad`), then open a contact detail drawer.
+* **Expected UI:** Matching contacts render with country code badge (`IN`) and referral source pill; source can also be edited in Details.
+* **Database Check:** `contacts.phone_country` and `contacts.referral_source` populated per migrations `050`–`051`.
+
+### 29. Leave Workspace Self-Service
+* **URL:** `/settings` → Members
+* **Test Action:** As a non-owner member (`agent`/`admin`), click **Leave workspace** and confirm (`POST /api/account/leave`).
+* **Expected UI:** Redirects to `/dashboard` inside a new personal workspace; owner accounts are blocked until transferring ownership.
+* **Database Check:** `leave_account()` updates `profiles.account_id` to new personal account and logs `member.left` on old workspace `audit_logs`.
+
+### 30. Versioned Key Rotation & Private Storage Signed Media
+* **URL:** `/inbox` & Outbound Media (`POST /api/whatsapp/send`)
+* **Test Action:** Set `ENCRYPTION_KEY_ID=k2` and move old key to `ENCRYPTION_PREVIOUS_KEYS`, then upload and send an image in chat.
+* **Expected UI:** Media sends cleanly without decryption failures; direct unauthenticated access to storage object without signed URL is blocked by RLS.
+* **Database Check:** `storage.buckets.public = FALSE` (`053_private_storage_policies.sql`).

@@ -1,57 +1,139 @@
 import crypto from 'crypto'
 
 /**
- * WhatsApp token encryption.
+ * WhatsApp & integration token encryption with optional versioned key rotation (#826).
  *
- * Format — GCM (current):
- *   `<iv-hex>:<ciphertext-hex>:<authTag-hex>`      (three colons)
- *
- * Format — CBC (legacy, decrypt-only):
- *   `<iv-hex>:<ciphertext-hex>`                    (one colon)
- *
- * Why GCM instead of CBC:
- *   CBC without a MAC is unauthenticated — an attacker who can write
- *   rows to `whatsapp_config` (directly, through a future RLS bug, or
- *   via a DB backup being modified) can flip bits in the ciphertext
- *   without the decrypt throwing. You'd silently get garbled tokens;
- *   worst case, if the mutated bytes happen to form a valid access
- *   token, messages go out under a spoofed account. GCM appends a
- *   16-byte authentication tag; any tampering fails the decrypt hard.
- *
- * Backward compatibility:
- *   `decrypt()` auto-detects the format by counting parts, so legacy
- *   rows keep working. New `encrypt()` output is always GCM.
- *   Existing rows can be upgraded in place by call sites that hold a
- *   Supabase client — see the `isLegacyFormat` / `encrypt` pattern in
- *   `src/app/api/whatsapp/send/route.ts`.
+ * Formats supported:
+ *   - `v2:<keyId>:<iv-hex>:<ciphertext-hex>:<authTag-hex>` (versioned GCM when ENCRYPTION_KEY_ID is set)
+ *   - `<iv-hex>:<ciphertext-hex>:<authTag-hex>`            (unversioned GCM, default when ENCRYPTION_KEY_ID is unset)
+ *   - `<iv-hex>:<ciphertext-hex>`                          (legacy CBC, decrypt-only)
  */
 
-const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY!
-// 12 bytes is the NIST-recommended IV length for GCM — keeps the
-// counter block well below 2^32 and matches the default web-crypto
-// behaviour, so any future port is straightforward.
 const GCM_IV_LENGTH = 12
 const CBC_IV_LENGTH = 16
 const AUTH_TAG_LENGTH = 16
+
+interface KeyEntry {
+  id: string
+  buf: Buffer
+}
+
+function getActiveKeyHex(): string {
+  const key = process.env.ENCRYPTION_KEY
+  if (!key) {
+    throw new Error('ENCRYPTION_KEY is not configured')
+  }
+  return key
+}
+
+function getActiveKeyId(): string | null {
+  const id = process.env.ENCRYPTION_KEY_ID?.trim()
+  return id ? id : null
+}
+
+function getKeyRing(): KeyEntry[] {
+  const entries: KeyEntry[] = [
+    {
+      id: getActiveKeyId() ?? 'default',
+      buf: Buffer.from(getActiveKeyHex(), 'hex'),
+    },
+  ]
+
+  const prev = process.env.ENCRYPTION_PREVIOUS_KEYS?.trim()
+  if (prev) {
+    for (const rawItem of prev.split(',')) {
+      const item = rawItem.trim()
+      if (!item) continue
+      const colonIdx = item.indexOf(':')
+      if (colonIdx > 0) {
+        const id = item.slice(0, colonIdx).trim()
+        const hex = item.slice(colonIdx + 1).trim()
+        if (/^[0-9a-f]{64}$/i.test(hex)) {
+          entries.push({ id, buf: Buffer.from(hex, 'hex') })
+        }
+      } else if (/^[0-9a-f]{64}$/i.test(item)) {
+        entries.push({ id: `prev-${entries.length}`, buf: Buffer.from(item, 'hex') })
+      }
+    }
+  }
+
+  return entries
+}
+
+function decryptGcmWithKey(
+  keyBuf: Buffer,
+  iv: Buffer,
+  ctHex: string,
+  authTag: Buffer,
+): string {
+  const decipher = crypto.createDecipheriv('aes-256-gcm', keyBuf, iv)
+  decipher.setAuthTag(authTag)
+  let decrypted = decipher.update(ctHex, 'hex', 'utf8')
+  decrypted += decipher.final('utf8')
+  return decrypted
+}
+
+function decryptCbcWithKey(
+  keyBuf: Buffer,
+  iv: Buffer,
+  ctHex: string,
+): string {
+  const decipher = crypto.createDecipheriv('aes-256-cbc', keyBuf, iv)
+  let decrypted = decipher.update(ctHex, 'hex', 'utf8')
+  decrypted += decipher.final('utf8')
+  return decrypted
+}
 
 export function encrypt(text: string): string {
   const iv = crypto.randomBytes(GCM_IV_LENGTH)
   const cipher = crypto.createCipheriv(
     'aes-256-gcm',
-    Buffer.from(ENCRYPTION_KEY, 'hex'),
+    Buffer.from(getActiveKeyHex(), 'hex'),
     iv,
   )
   let encrypted = cipher.update(text, 'utf8', 'hex')
   encrypted += cipher.final('hex')
   const authTag = cipher.getAuthTag()
-  return `${iv.toString('hex')}:${encrypted}:${authTag.toString('hex')}`
+  const payload = `${iv.toString('hex')}:${encrypted}:${authTag.toString('hex')}`
+  const keyId = getActiveKeyId()
+  return keyId ? `v2:${keyId}:${payload}` : payload
 }
 
 export function decrypt(encryptedText: string): string {
   const parts = encryptedText.split(':')
+  const ring = getKeyRing()
 
+  // Versioned GCM: v2:<keyId>:<iv>:<ct>:<tag>
+  if (parts.length === 5 && parts[0] === 'v2') {
+    const [, keyId, ivHex, ctHex, tagHex] = parts
+    const iv = Buffer.from(ivHex, 'hex')
+    if (iv.length !== GCM_IV_LENGTH) {
+      throw new Error(`Encrypted token has unexpected GCM IV length ${iv.length}`)
+    }
+    const authTag = Buffer.from(tagHex, 'hex')
+    if (authTag.length !== AUTH_TAG_LENGTH) {
+      throw new Error(
+        `Encrypted token has unexpected GCM auth-tag length ${authTag.length}`,
+      )
+    }
+
+    const ordered = [
+      ...ring.filter((k) => k.id === keyId),
+      ...ring.filter((k) => k.id !== keyId),
+    ]
+    let lastErr: unknown
+    for (const candidate of ordered) {
+      try {
+        return decryptGcmWithKey(candidate.buf, iv, ctHex, authTag)
+      } catch (err) {
+        lastErr = err
+      }
+    }
+    throw lastErr instanceof Error ? lastErr : new Error('Failed to decrypt token')
+  }
+
+  // Unversioned GCM: <iv>:<ct>:<tag>
   if (parts.length === 3) {
-    // GCM — current format.
     const [ivHex, ctHex, tagHex] = parts
     const iv = Buffer.from(ivHex, 'hex')
     if (iv.length !== GCM_IV_LENGTH) {
@@ -65,19 +147,19 @@ export function decrypt(encryptedText: string): string {
         `Encrypted token has unexpected GCM auth-tag length ${authTag.length}`,
       )
     }
-    const decipher = crypto.createDecipheriv(
-      'aes-256-gcm',
-      Buffer.from(ENCRYPTION_KEY, 'hex'),
-      iv,
-    )
-    decipher.setAuthTag(authTag)
-    let decrypted = decipher.update(ctHex, 'hex', 'utf8')
-    decrypted += decipher.final('utf8')
-    return decrypted
+    let lastErr: unknown
+    for (const candidate of ring) {
+      try {
+        return decryptGcmWithKey(candidate.buf, iv, ctHex, authTag)
+      } catch (err) {
+        lastErr = err
+      }
+    }
+    throw lastErr instanceof Error ? lastErr : new Error('Failed to decrypt token')
   }
 
+  // Legacy CBC (read-only)
   if (parts.length === 2) {
-    // CBC — legacy. Read-only; `encrypt()` never produces this shape.
     const [ivHex, ctHex] = parts
     const iv = Buffer.from(ivHex, 'hex')
     if (iv.length !== CBC_IV_LENGTH) {
@@ -85,14 +167,15 @@ export function decrypt(encryptedText: string): string {
         `Encrypted token has unexpected CBC IV length ${iv.length}`,
       )
     }
-    const decipher = crypto.createDecipheriv(
-      'aes-256-cbc',
-      Buffer.from(ENCRYPTION_KEY, 'hex'),
-      iv,
-    )
-    let decrypted = decipher.update(ctHex, 'hex', 'utf8')
-    decrypted += decipher.final('utf8')
-    return decrypted
+    let lastErr: unknown
+    for (const candidate of ring) {
+      try {
+        return decryptCbcWithKey(candidate.buf, iv, ctHex)
+      } catch (err) {
+        lastErr = err
+      }
+    }
+    throw lastErr instanceof Error ? lastErr : new Error('Failed to decrypt token')
   }
 
   throw new Error(
@@ -103,11 +186,30 @@ export function decrypt(encryptedText: string): string {
 }
 
 /**
- * Cheap format detector — call sites use this to decide whether to
- * write a refreshed GCM ciphertext back to the database after a
- * successful legacy decrypt. Does not attempt decryption; purely a
- * structural check.
+ * True for legacy CBC ciphertexts (2 colon-separated parts).
  */
 export function isLegacyFormat(encryptedText: string): boolean {
   return encryptedText.split(':').length === 2
+}
+
+/**
+ * True when an encrypted blob should be lazily re-encrypted under the active key
+ * (legacy CBC, or encrypted under an older/unversioned key when ENCRYPTION_KEY_ID is active).
+ */
+export function needsKeyRotation(encryptedText: string): boolean {
+  if (isLegacyFormat(encryptedText)) return true
+  const activeId = getActiveKeyId()
+  if (!activeId) return false
+  const parts = encryptedText.split(':')
+  if (parts.length === 5 && parts[0] === 'v2') {
+    return parts[1] !== activeId
+  }
+  return true
+}
+
+/**
+ * Decrypt and re-encrypt a token under the current active key / keyId.
+ */
+export function rotateCiphertext(encryptedText: string): string {
+  return encrypt(decrypt(encryptedText))
 }

@@ -21,7 +21,7 @@ WACRM is architected as an event-driven Next.js App Router application built dir
                                         ▼
 ┌──────────────────┐      ┌───────────────────────────┐      ┌───────────────────────────┐
 │ Client Browser   │◄────►│ Next.js 16 (App Router)   │◄────►│ Supabase Database (PG15)  │
-│ (React 19, CSS4) │      │ API Routes, Auth, Engine  │      │ 48 Migrations, RLS, RPCs  │
+│ (React 19, CSS4) │      │ API Routes, Auth, Engine  │      │ 53 Migrations, RLS, RPCs  │
 └──────────────────┘      └─────────────┬─────────────┘      └───────────────────────────┘
                                         │
                          ┌──────────────┴──────────────┐
@@ -90,7 +90,7 @@ Migration 017 converted the entire schema into account-level multi-tenancy:
 - **Indian GSTIN Auto-Fill & Verification:** `GET /api/gst/lookup` and `POST /api/account/gst` look up and save GST business profile details during onboarding and settings updates.
 - **14-Day Growth Trial & Demo Seeder:** New workspaces can start a 14-day Growth trial and seed sample CRM records via `POST /api/demo/seed`.
 - **Meta Account Health & 24h Limits:** `GET /api/meta/health` monitors Facebook/Meta connection health and daily messaging limit status, alongside `GET /api/health` for uptime checks.
-- **Omnichannel Expansion:** Supports Instagram, Messenger, Voice, and Partner portal workflows backed by migrations `037`–`048`.
+- **Omnichannel Expansion:** Supports Instagram, Messenger, Voice, Partner portal, Inventory, Country/Referral segmentation, Leave Workspace, and Key Rotation workflows backed by migrations `037`–`053`.
 
 ---
 
@@ -99,5 +99,5 @@ Migration 017 converted the entire schema into account-level multi-tenancy:
 - `src/app/`: Next.js 16 App Router pages, layout, and API route handlers.
 - `src/components/`: Modular React components (inbox, flows, pipelines, products, contacts, UI).
 - `src/lib/`: Core backend logic (whatsapp, commerce, flows, ai, auth, supabase).
-- `supabase/migrations/`: 48 sequential PostgreSQL schema migrations (`001`–`048`).
+- `supabase/migrations/`: 53 sequential PostgreSQL schema migrations (`001`–`053`).
 - `docs/`: Comprehensive project, business, and technical documentation.

@@ -27,7 +27,13 @@ import {
   sendMediaMessage,
   type MediaKind,
 } from '@/lib/whatsapp/meta-api';
-import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption';
+import {
+  decrypt,
+  encrypt,
+  isLegacyFormat,
+  needsKeyRotation,
+} from '@/lib/whatsapp/encryption';
+import { resolveOutboundMediaUrl } from '@/lib/storage/signed-url';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import {
   sendSocialMessage,
@@ -333,8 +339,8 @@ export async function sendMessageToConversation(
 
   const accessToken = decrypt(config.access_token);
 
-  // Self-heal legacy CBC ciphertexts. Fire-and-forget; idempotent.
-  if (isLegacyFormat(config.access_token)) {
+  // Self-heal legacy CBC ciphertexts or tokens encrypted under a rotated key. Fire-and-forget.
+  if (isLegacyFormat(config.access_token) || needsKeyRotation(config.access_token)) {
     void db
       .from('whatsapp_config')
       .update({ access_token: encrypt(accessToken) })
@@ -429,12 +435,20 @@ export async function sendMessageToConversation(
       return result.messageId;
     }
     if (isMediaKind) {
+      let dispatchMediaUrl = mediaUrl!;
+      if (typeof resolveOutboundMediaUrl === 'function') {
+        try {
+          dispatchMediaUrl = await resolveOutboundMediaUrl(dispatchMediaUrl, supabaseAdmin());
+        } catch {
+          // keep original URL when admin client isn't configured (e.g. unit tests)
+        }
+      }
       const result = await sendMediaMessage({
         phoneNumberId: config.phone_number_id,
         accessToken,
         to: phone,
         kind: messageType as MediaKind,
-        link: mediaUrl!,
+        link: dispatchMediaUrl,
         caption: contentText || undefined,
         filename: filename || undefined,
         contextMessageId,

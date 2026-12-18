@@ -5,6 +5,7 @@ import { getMediaUrl } from '@/lib/whatsapp/meta-api'
 import { normalizePhone } from '@/lib/whatsapp/phone-utils'
 import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe'
 import { shouldAdoptIncomingContactName } from '@/lib/contacts/preserve-name'
+import { extractPhoneCountryCode } from '@/lib/contacts/country-and-source'
 import { verifyMetaWebhookSignature } from '@/lib/whatsapp/webhook-signature'
 import { runAutomationsForTrigger } from '@/lib/automations/engine'
 import { dispatchInboundToFlows } from '@/lib/flows/engine'
@@ -269,11 +270,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
   }
 
-  let body: { entry?: WhatsAppWebhookEntry[] }
+  let body: { object?: string; entry?: WhatsAppWebhookEntry[] }
   try {
     body = JSON.parse(rawBody)
   } catch {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
+  }
+
+  // Scope guard (#832): reject or ignore non-WhatsApp webhook objects
+  if (body.object && body.object !== 'whatsapp_business_account') {
+    return NextResponse.json({ status: 'ignored', reason: 'unexpected_object' }, { status: 200 })
   }
 
   // Process AFTER the response so we ack Meta within their ~20s timeout
@@ -643,6 +649,7 @@ async function processMessage(
           ad_thumbnail_url: attribution.thumbnailUrl,
           ad_ctwa_clid: attribution.ctwaClid,
           ad_welcome_message_text: attribution.welcomeMessageText,
+          referral_source: 'ctwa_ad',
           updated_at: new Date().toISOString(),
         })
         .eq('id', contactRecord.id)
@@ -1114,7 +1121,9 @@ async function findOrCreateContact(
       account_id: accountId,
       user_id: configOwnerUserId,
       phone,
+      phone_country: extractPhoneCountryCode(phone),
       name: name || phone,
+      referral_source: 'whatsapp_inbound',
     })
     .select()
     .single()

@@ -83,3 +83,8 @@ All database changes are stored in [`supabase/migrations/`](../supabase/migratio
 | `046_free_trial_growth.sql` | Auto-provisions 14-day `growth` trial (`trialing`) in `handle_new_user()` and backfills untrialed accounts. |
 | `047_google_oauth_profile_name.sql` | Falls back from `full_name` to Google OIDC `name` claim in `handle_new_user()`. |
 | `048_gst_business_profile.sql` | Adds GST columns (`gstin`, `gst_legal_name`, `gst_trade_name`, `gst_pan`, `gst_state`, `gst_state_code`, `gst_address`, `gst_status`, `gst_taxpayer_type`, `gst_entity_type`, `gst_registration_date`, `gst_verified_at`) to `accounts` and sets `INR` when `gstin` is provided. |
+| `049_message_templates_account_unique.sql` | Replaces per-user `message_templates` unique index with account-scoped `(account_id, name, language)` uniqueness. |
+| `050_contacts_phone_country.sql` | Adds `phone_country` on `contacts` with `derive_phone_country()` trigger and backfill. |
+| `051_contacts_referral_source.sql` | Adds indexed `referral_source` attribution column on `contacts` and backfills channel origins. |
+| `052_leave_workspace.sql` | Adds `leave_account()` RPC for non-owner member self-service workspace departure. |
+| `053_private_storage_policies.sql` | Sets `chat-media` and `flow-media` buckets to private (`public = FALSE`) with account-scoped SELECT RLS policies. |

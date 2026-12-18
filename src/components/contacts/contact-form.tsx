@@ -12,6 +12,10 @@ import {
   type ExistingContact,
 } from '@/lib/contacts/dedupe';
 import {
+  extractPhoneCountryCode,
+  REFERRAL_SOURCES,
+} from '@/lib/contacts/country-and-source';
+import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -52,6 +56,7 @@ export function ContactForm({
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [company, setCompany] = useState('');
+  const [referralSource, setReferralSource] = useState('manual');
   const [saving, setSaving] = useState(false);
 
   // Duplicate-phone detection for NEW contacts. `exact` (same digits)
@@ -86,6 +91,7 @@ export function ContactForm({
       setPhone(contact?.phone ?? '');
       setEmail(contact?.email ?? '');
       setCompany(contact?.company ?? '');
+      setReferralSource(contact?.referral_source ?? 'manual');
       setSelectedTagIds(contactTags.map((ct) => ct.tag_id));
       setDupMatch(null);
       void fetchTags();
@@ -153,14 +159,19 @@ export function ContactForm({
 
       let contactId = contact?.id;
 
+      const derivedCountry = extractPhoneCountryCode(phone.trim());
+      const cleanSource = referralSource.trim() || 'manual';
+
       if (isEdit && contactId) {
         const { error } = await supabase
           .from('contacts')
           .update({
             name: name.trim() || null,
             phone: phone.trim(),
+            phone_country: derivedCountry,
             email: email.trim() || null,
             company: company.trim() || null,
+            referral_source: cleanSource,
             updated_at: new Date().toISOString(),
           })
           .eq('id', contactId);
@@ -173,8 +184,10 @@ export function ContactForm({
             account_id: accountId,
             name: name.trim() || null,
             phone: phone.trim(),
+            phone_country: derivedCountry,
             email: email.trim() || null,
             company: company.trim() || null,
+            referral_source: cleanSource,
           })
           .select('id')
           .single();
@@ -329,6 +342,24 @@ export function ContactForm({
               placeholder="Acme Inc."
               className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
             />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="cf-source" className="text-muted-foreground">
+              Lead / Referral Source
+            </Label>
+            <select
+              id="cf-source"
+              value={referralSource}
+              onChange={(e) => setReferralSource(e.target.value)}
+              className="w-full h-9 rounded-md border border-border bg-muted px-3 text-sm text-foreground"
+            >
+              {REFERRAL_SOURCES.map((src) => (
+                <option key={src.value} value={src.value}>
+                  {src.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="space-y-2">

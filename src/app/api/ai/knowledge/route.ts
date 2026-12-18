@@ -29,7 +29,27 @@ export async function GET() {
         { status: 500 },
       )
     }
-    return NextResponse.json({ documents: data ?? [] })
+
+    const { key: embKey } = await loadEmbeddingsKey(supabase, accountId).catch(() => ({
+      key: null,
+    }))
+    const { count: embeddedChunks } = await supabase
+      .from('ai_knowledge_chunks')
+      .select('id', { count: 'exact', head: true })
+      .eq('account_id', accountId)
+      .not('embedding', 'is', null)
+
+    const hasKey = Boolean(embKey)
+    const vectorChunks = embeddedChunks ?? 0
+
+    return NextResponse.json({
+      documents: data ?? [],
+      retrieval: {
+        mode: hasKey && vectorChunks > 0 ? 'semantic_and_lexical' : 'lexical_only',
+        hasEmbeddingsKey: hasKey,
+        embeddedChunks: vectorChunks,
+      },
+    })
   } catch (err) {
     return toErrorResponse(err)
   }

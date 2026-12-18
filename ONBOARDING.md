@@ -33,8 +33,8 @@ Top MCP Servers:
 
 ## Team Tips
 
-- **Windows PowerShell**: Use `npm.cmd` (or standard `npm` in PowerShell), e.g., `npm run typecheck`, `npm run lint`, and `npm test` (`106` test files / `763` tests via Vitest).
-- **Schema & Environment**: The repo currently ships `48` sequential Supabase SQL migrations (`001`–`048`). Review [Environment Variables](./docs/ENVIRONMENT_VARIABLES.md) and [Database Schema](./docs/DATABASE_SCHEMA.md) before modifying auth, GSTIN, or webhook handlers.
+- **Windows PowerShell**: Use `npm.cmd` (or standard `npm` in PowerShell), e.g., `npm run typecheck`, `npm run lint`, and `npm test` (`109` test files / `774` tests via Vitest).
+- **Schema & Environment**: The repo currently ships `53` sequential Supabase SQL migrations (`001`–`053`). Review [Environment Variables](./docs/ENVIRONMENT_VARIABLES.md) and [Database Schema](./docs/DATABASE_SCHEMA.md) before modifying auth, GSTIN, or webhook handlers.
 - **Production Operations**: Live deployments run on Vercel (`https://wacrm-peach-iota.vercel.app`) backed by Supabase project `ivjslfjmayfwjxubrkuk`. Check [Operations Runbook](./docs/RUNBOOK_AND_DEPLOYMENT.md) for `vercel.json` cron schedules and incident recovery.
 
 ## Get Started

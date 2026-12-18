@@ -11,6 +11,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe';
 import { resolveImportTagIds } from '@/lib/contacts/resolve-import-tags';
+import { extractPhoneCountryCode } from '@/lib/contacts/country-and-source';
 import { sanitizePhoneForMeta, isValidE164 } from '@/lib/whatsapp/phone-utils';
 
 /** Row select that embeds the contact's tags for serialization. */
@@ -98,6 +99,7 @@ export interface ContactInput {
   name?: string | null;
   email?: string | null;
   company?: string | null;
+  referral_source?: string | null;
 }
 
 /**
@@ -129,9 +131,11 @@ export async function findOrCreateContact(
       account_id: accountId,
       user_id: auditUserId,
       phone: sanitized,
+      phone_country: extractPhoneCountryCode(sanitized),
       name: input.name ?? sanitized,
       email: input.email ?? null,
       company: input.company ?? null,
+      referral_source: input.referral_source ?? 'api',
     })
     .select('id')
     .single();

@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { isPrivateOrReservedIp, isDeliverableUrl } from './ssrf';
+import {
+  isPrivateOrReservedIp,
+  isDeliverableUrl,
+  resolvePublicTarget,
+} from './ssrf';
 
 describe('isPrivateOrReservedIp', () => {
   it('flags loopback / private / link-local / CGNAT IPv4', () => {
@@ -46,5 +50,14 @@ describe('isDeliverableUrl', () => {
 
   it('allows a literal public IP', async () => {
     expect(await isDeliverableUrl('https://8.8.8.8/hook')).toBe(true);
+  });
+
+  it('resolvePublicTarget pins IP and rejects non-HTTP schemes', async () => {
+    expect(await resolvePublicTarget('file:///etc/passwd')).toBeNull();
+    expect(await resolvePublicTarget('http://127.0.0.1/hook')).toBeNull();
+    const target = await resolvePublicTarget('https://8.8.8.8:8443/hook?x=1');
+    expect(target).not.toBeNull();
+    expect(target?.address).toBe('8.8.8.8');
+    expect(target?.family).toBe(4);
   });
 });

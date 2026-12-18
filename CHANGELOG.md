@@ -9,6 +9,24 @@ Versions follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Pre-1.0, `MINOR` bumps cover new modules; `PATCH` bumps cover bug fixes
 and polish.
 
+## [0.9.0] — 2026-12-18
+
+Feature completeness, upstream parity, and security hardening update on `orante`:
+
+### Added
+
+- **Standalone Multi-Location Inventory & Stock Transfer (`/inventory`, `POST /api/inventory/transfer`).** Dedicated warehouse stock dashboard with KPI summary, low-stock alerts, location filters, quick adjustments, and atomic `transferInventory()` stock transfers between warehouses with rollback safety (`src/lib/governance/service.ts`).
+- **End-to-End 4-Eyes Enterprise Approvals (`/approvals`).** Added **Submit Request** modal (`price_override`, `catalog_price_change`, `refund`, `bulk_broadcast`, `contract_signature`) plus automated execution hooks on manager approval with audit log entries.
+- **Phone Country Filter & Referral Source Tracking (`050`, `051`).** Auto-derives `phone_country` on `contacts` via SQL trigger + `extractPhoneCountryCode()` and records `referral_source` across manual creation, CSV imports, WhatsApp/CTWA Ads, Instagram/Messenger webhooks, and `/api/v1/contacts`, with Country and Source filters on `/contacts` (`src/lib/contacts/country-and-source.ts`).
+- **Leave Workspace Self-Service (`052`, `POST /api/account/leave`).** Non-owner workspace members can leave shared workspaces safely from **Settings → Members**, automatically provisioning a personal workspace while blocking sole owners until ownership transfer.
+- **Versioned `ENCRYPTION_KEY` Rotation (`#826`).** Added opt-in `ENCRYPTION_KEY_ID` (`v2:<keyId>:...`) and `ENCRYPTION_PREVIOUS_KEYS` key-ring decryption + `needsKeyRotation()` / `rotateCiphertext()` in `src/lib/whatsapp/encryption.ts`.
+- **SSRF DNS-Rebinding Pinning & Private Media Storage (`053`, `#808`–`#811`, `#832`).** Webhook delivery (`src/lib/webhooks/ssrf.ts`, `deliver.ts`) pins resolved public IPs into the socket connection, webhook handlers validate Meta `object` scopes, and `chat-media` / `flow-media` buckets switch to private account-scoped RLS with signed outbound URLs (`src/lib/storage/signed-url.ts`).
+- **AI `pgvector` Retrieval Status & Cleanup.** `/api/ai/knowledge` reports live `pgvector` embedding status in **AI Agents → Setup**, and removed the unused starter `src/app/todos/page.tsx` route.
+
+### Fixed
+
+- **Team-Shared WhatsApp Templates (`049`).** Replaced legacy `message_templates_user_name_language_key` with account-scoped `message_templates_account_name_language_key` (`supabase/migrations/049_message_templates_account_unique.sql`) so teammates share one catalog without shadowing (`src/app/api/whatsapp/templates/submit/route.ts`).
+
 ## [0.8.0] — 2026-12-18
 
 Enterprise SaaS, Indian Business Onboarding, Meta Health & Reliability update on `orante`:

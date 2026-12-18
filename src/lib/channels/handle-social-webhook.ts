@@ -34,11 +34,16 @@ export async function handleSocialWebhookPost(request: Request): Promise<NextRes
     return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });
   }
 
-  let body: unknown;
+  let body: { object?: string };
   try {
-    body = JSON.parse(rawBody);
+    body = JSON.parse(rawBody) as { object?: string };
   } catch {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
+  }
+
+  // Scope guard (#832): only accept Instagram / Facebook Page webhook objects
+  if (body.object && body.object !== 'instagram' && body.object !== 'page') {
+    return NextResponse.json({ status: 'ignored', processed: 0 });
   }
 
   const events = parseMetaSocialWebhook(body);
@@ -82,6 +87,7 @@ export async function handleSocialWebhookPost(request: Request): Promise<NextRes
             account_id: accountId,
             user_id: ownerUserId,
             name: ev.senderUsername ? `@${ev.senderUsername}` : `${ev.channel} user`,
+            referral_source: ev.channel === 'instagram' ? 'instagram_dm' : 'messenger',
             [idColumn]: ev.senderId,
           };
           if (ev.channel === 'instagram' && ev.senderUsername) {

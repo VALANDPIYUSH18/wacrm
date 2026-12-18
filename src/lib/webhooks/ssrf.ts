@@ -1,25 +1,24 @@
 // ============================================================
-// SSRF guard for outbound webhook delivery.
+// SSRF guard + DNS-rebinding pinned HTTP/HTTPS transport for outbound webhooks.
 //
-// A webhook URL is attacker-influenced (any account admin with
-// `webhooks:manage` can register one) and our server makes the request,
-// so an unguarded fetch is a Server-Side Request Forgery primitive: a
-// URL pointing at `127.0.0.1`, a cloud metadata IP (`169.254.169.254`),
-// or an RFC1918 host would let a caller probe / POST to internal
-// services from the app's network.
-//
-// `isDeliverableUrl` resolves the host and rejects any address that is
-// loopback, private, link-local, ULA, or otherwise non-publicly-
-// routable. Combined with `redirect: 'manual'` at the call site (so a
-// public URL can't 3xx-bounce to an internal one), this blocks the
-// common SSRF vectors. It is NOT a defense against DNS rebinding (a
-// host that resolves public here but flips to private before connect) —
-// that needs pinning the resolved IP into the socket, which fetch
-// doesn't expose; documented as a residual risk.
+// `resolvePublicTarget` resolves DNS and verifies every returned address is
+// publicly routable (rejecting loopback, RFC1918, link-local, ULA, CGNAT,
+// and reserved ranges). `pinnedPost` then binds that exact verified IP into
+// Node's TCP socket `lookup` hook while preserving TLS SNI (`servername`)
+// and Host headers—blocking DNS-rebinding TOCTOU windows cleanly.
 // ============================================================
 
 import { lookup } from 'node:dns/promises';
+import http from 'node:http';
+import https from 'node:https';
 import { isIP } from 'node:net';
+
+export interface PinnedTarget {
+  url: URL;
+  hostname: string;
+  address: string;
+  family: 4 | 6;
+}
 
 /** True for loopback / private / link-local / reserved IPv4 or IPv6. */
 export function isPrivateOrReservedIp(ip: string): boolean {
@@ -48,20 +47,34 @@ export function isPrivateOrReservedIp(ip: string): boolean {
 }
 
 /**
- * True if `rawUrl`'s host resolves only to publicly-routable
- * address(es). Returns false for a malformed URL, an obvious internal
- * name (`localhost`, `*.local`, `*.internal`), a literal private IP, or
- * a hostname that resolves to any private/reserved address.
+ * Resolve `rawUrl` and pin a verified public IPv4/IPv6 target, or return `null`
+ * if malformed, non-HTTP(S), or resolving to any private/reserved IP.
  */
-export async function isDeliverableUrl(rawUrl: string): Promise<boolean> {
-  let host: string;
+export async function resolvePublicTarget(rawUrl: string): Promise<PinnedTarget | null> {
+  let parsed: URL;
   try {
-    host = new URL(rawUrl).hostname.replace(/^\[|\]$/g, '');
+    parsed = new URL(rawUrl);
   } catch {
-    return false;
+    return null;
   }
 
-  if (isIP(host)) return !isPrivateOrReservedIp(host);
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return null;
+  }
+
+  const host = parsed.hostname.replace(/^\[|\]$/g, '');
+  if (!host) return null;
+
+  const ipFamily = isIP(host);
+  if (ipFamily === 4 || ipFamily === 6) {
+    if (isPrivateOrReservedIp(host)) return null;
+    return {
+      url: parsed,
+      hostname: host,
+      address: host,
+      family: ipFamily,
+    };
+  }
 
   const lower = host.toLowerCase();
   if (
@@ -70,14 +83,110 @@ export async function isDeliverableUrl(rawUrl: string): Promise<boolean> {
     lower.endsWith('.local') ||
     lower.endsWith('.internal')
   ) {
-    return false;
+    return null;
   }
 
   try {
     const results = await lookup(host, { all: true });
-    if (results.length === 0) return false;
-    return results.every((r) => !isPrivateOrReservedIp(r.address));
+    if (results.length === 0) return null;
+    if (!results.every((r) => !isPrivateOrReservedIp(r.address))) {
+      return null;
+    }
+    const chosen = results[0];
+    return {
+      url: parsed,
+      hostname: host,
+      address: chosen.address,
+      family: chosen.family === 6 ? 6 : 4,
+    };
   } catch {
-    return false; // unresolvable → not deliverable
+    return null; // unresolvable -> not deliverable
   }
+}
+
+/**
+ * True if `rawUrl`'s host resolves only to publicly-routable address(es).
+ */
+export async function isDeliverableUrl(rawUrl: string): Promise<boolean> {
+  return (await resolvePublicTarget(rawUrl)) !== null;
+}
+
+/**
+ * Execute an HTTP(S) POST pinned directly to `target.address` (prevents DNS rebinding)
+ * with no redirect following (`3xx` returns `{ ok: false, status }`).
+ */
+export async function pinnedPost(
+  target: PinnedTarget,
+  options: {
+    headers: Record<string, string>;
+    body: string;
+    timeoutMs: number;
+  }
+): Promise<{ ok: boolean; status: number }> {
+  const isHttps = target.url.protocol === 'https:';
+  const transport = isHttps ? https : http;
+  const port = target.url.port
+    ? Number(target.url.port)
+    : isHttps
+      ? 443
+      : 80;
+  const path = `${target.url.pathname}${target.url.search}` || '/';
+
+  return new Promise((resolve, reject) => {
+    const req = transport.request(
+      {
+        hostname: target.hostname,
+        port,
+        path,
+        method: 'POST',
+        headers: {
+          ...options.headers,
+          Host: target.url.host,
+          'Content-Length': Buffer.byteLength(options.body, 'utf8'),
+        },
+        ...(isHttps ? { servername: target.hostname } : {}),
+        // Pin the already-validated public IP directly into the socket lookup
+        lookup: ((
+          _hostname: string,
+          optsOrCb: unknown,
+          maybeCb?: (
+            err: NodeJS.ErrnoException | null,
+            address: string | { address: string; family: number }[],
+            family?: number
+          ) => void
+        ) => {
+          const cb = typeof optsOrCb === 'function' ? optsOrCb : maybeCb;
+          const opts = typeof optsOrCb === 'object' && optsOrCb !== null
+            ? (optsOrCb as { all?: boolean })
+            : {};
+          if (!cb) return;
+          if (opts.all) {
+            (cb as (err: null, addresses: { address: string; family: number }[]) => void)(
+              null,
+              [{ address: target.address, family: target.family }]
+            );
+          } else {
+            (cb as (err: null, address: string, family: number) => void)(
+              null,
+              target.address,
+              target.family
+            );
+          }
+        }) as unknown as typeof import('node:dns').lookup,
+        timeout: options.timeoutMs,
+      },
+      (res) => {
+        res.resume(); // Drain response body
+        const status = res.statusCode ?? 500;
+        resolve({ ok: status >= 200 && status < 300, status });
+      }
+    );
+
+    req.on('timeout', () => {
+      req.destroy(new Error(`Webhook request timed out after ${options.timeoutMs}ms`));
+    });
+    req.on('error', reject);
+    req.write(options.body);
+    req.end();
+  });
 }

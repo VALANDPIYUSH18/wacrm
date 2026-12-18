@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { decrypt, encrypt, isLegacyFormat } from "./encryption";
+import { decrypt, encrypt, isLegacyFormat, needsKeyRotation, rotateCiphertext } from "./encryption";
 
 const KEY_HEX = process.env.ENCRYPTION_KEY!;
 
@@ -120,6 +120,42 @@ describe("encryption", () => {
 
     it("throws on a four-part blob", () => {
       expect(() => decrypt("aa:bb:cc:dd")).toThrow(/unrecognised format/);
+    });
+  });
+
+  describe("versioned key rotation (#826)", () => {
+    it("encrypts with v2 prefix when ENCRYPTION_KEY_ID is set and decrypts after rotating keys", () => {
+      const origKey = process.env.ENCRYPTION_KEY;
+      const origKeyId = process.env.ENCRYPTION_KEY_ID;
+      const origPrev = process.env.ENCRYPTION_PREVIOUS_KEYS;
+
+      const oldKeyHex = KEY_HEX;
+      const newKeyHex = crypto.randomBytes(32).toString("hex");
+
+      try {
+        process.env.ENCRYPTION_KEY_ID = "k1";
+        const v2Ciphertext = encrypt("rotated-secret-token");
+        expect(v2Ciphertext.startsWith("v2:k1:")).toBe(true);
+        expect(needsKeyRotation(v2Ciphertext)).toBe(false);
+
+        process.env.ENCRYPTION_KEY = newKeyHex;
+        process.env.ENCRYPTION_KEY_ID = "k2";
+        process.env.ENCRYPTION_PREVIOUS_KEYS = `k1:${oldKeyHex}`;
+
+        expect(decrypt(v2Ciphertext)).toBe("rotated-secret-token");
+        expect(needsKeyRotation(v2Ciphertext)).toBe(true);
+
+        const reEncrypted = rotateCiphertext(v2Ciphertext);
+        expect(reEncrypted.startsWith("v2:k2:")).toBe(true);
+        expect(needsKeyRotation(reEncrypted)).toBe(false);
+        expect(decrypt(reEncrypted)).toBe("rotated-secret-token");
+      } finally {
+        process.env.ENCRYPTION_KEY = origKey;
+        if (origKeyId === undefined) delete process.env.ENCRYPTION_KEY_ID;
+        else process.env.ENCRYPTION_KEY_ID = origKeyId;
+        if (origPrev === undefined) delete process.env.ENCRYPTION_PREVIOUS_KEYS;
+        else process.env.ENCRYPTION_PREVIOUS_KEYS = origPrev;
+      }
     });
   });
 });

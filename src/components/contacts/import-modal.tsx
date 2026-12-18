@@ -8,6 +8,7 @@ import {
   isUniqueViolation,
   normalizeKey,
 } from '@/lib/contacts/dedupe';
+import { extractPhoneCountryCode } from '@/lib/contacts/country-and-source';
 import {
   parseContactCsv,
   type ParsedContactRow,
@@ -273,9 +274,11 @@ export function ImportModal({
           user_id: user.id,
           account_id: accountId,
           phone: row.phone,
+          phone_country: extractPhoneCountryCode(row.phone),
           name: row.name || null,
           email: row.email || null,
           company: row.company || null,
+          referral_source: 'csv_import',
         }));
 
         const { data, error } = await supabase

@@ -24,7 +24,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { buildSignatureHeader } from '@/lib/webhooks/sign';
-import { isDeliverableUrl } from '@/lib/webhooks/ssrf';
+import { pinnedPost, resolvePublicTarget } from '@/lib/webhooks/ssrf';
 import type { WebhookEvent } from '@/lib/webhooks/events';
 
 /** Per-endpoint HTTP timeout. Kept short — this runs in `after()`. */
@@ -90,10 +90,10 @@ async function deliverOne(
   payload: string,
   tsSeconds: number
 ): Promise<void> {
-  // SSRF guard: refuse to POST to a host that resolves to a private /
-  // loopback / link-local address. Counts as a failure so a
-  // misconfigured internal URL surfaces and eventually auto-disables.
-  if (!(await isDeliverableUrl(row.url))) {
+  // SSRF guard: resolve & pin the public IP before TCP connect (blocks DNS rebinding).
+  const target = await resolvePublicTarget(row.url);
+
+  if (!target) {
     console.warn('[webhooks] refusing non-public delivery target for', row.id);
     await recordFailure(db, row);
     return;
@@ -111,8 +111,7 @@ async function deliverOne(
   }
 
   try {
-    const res = await fetch(row.url, {
-      method: 'POST',
+    const res = await pinnedPost(target, {
       headers: {
         'Content-Type': 'application/json',
         'X-Wacrm-Event': event,
@@ -120,11 +119,7 @@ async function deliverOne(
         'X-Wacrm-Signature': buildSignatureHeader(payload, secret, tsSeconds),
       },
       body: payload,
-      // Do NOT follow redirects — a public URL could 3xx-bounce to an
-      // internal address, bypassing the SSRF check above. A 3xx is a
-      // misconfiguration; treat it as a failure.
-      redirect: 'manual',
-      signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
+      timeoutMs: DELIVERY_TIMEOUT_MS,
     });
     if (!res.ok) throw new Error(`endpoint responded ${res.status}`);
 

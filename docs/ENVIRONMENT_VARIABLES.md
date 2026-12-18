@@ -36,6 +36,8 @@ Without these, WACRM still validates GSTIN Mod-36 check digits and auto-decodes 
 ### Optional Tuning & Security Variables
 | Variable | Purpose |
 | :--- | :--- |
+| `ENCRYPTION_KEY_ID` | Optional active key identifier (e.g. `k2`) tagging newly encrypted blobs as `v2:<keyId>:...` |
+| `ENCRYPTION_PREVIOUS_KEYS` | Comma-separated retired keys (`k1:<64hex>,...`) kept for zero-downtime decryption during key rotation |
 | `ALLOWED_INVITE_HOSTS` | Comma-separated hostname allowlist if deriving invite URLs behind untrusted proxies |
 | `WHATSAPP_TEMPLATES_DRY_RUN` | Set `"true"` in CI/local tests to skip live Meta template submissions |
 | `AI_REQUEST_TIMEOUT_MS` | AI provider timeout in milliseconds (default `30000`) |

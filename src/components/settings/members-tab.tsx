@@ -26,6 +26,7 @@ import { toast } from 'sonner';
 import {
   AlertTriangle,
   Loader2,
+  LogOut,
   Mail,
   MailX,
   Plus,
@@ -125,7 +126,7 @@ function fmtExpiresIn(iso: string): string {
 }
 
 export function MembersTab() {
-  const { user, canManageMembers } = useAuth();
+  const { user, accountRole, canManageMembers } = useAuth();
   const { getPresence, getRow, now } = usePresence();
 
   const [members, setMembers] = useState<Member[]>([]);
@@ -134,6 +135,8 @@ export function MembersTab() {
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [removingMember, setRemovingMember] = useState<Member | null>(null);
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [leavingWorkspace, setLeavingWorkspace] = useState(false);
   const [pendingMemberAction, setPendingMemberAction] = useState<string | null>(
     null,
   );
@@ -276,6 +279,26 @@ export function MembersTab() {
     }
   }
 
+  async function handleLeaveWorkspace() {
+    setLeavingWorkspace(true);
+    try {
+      const res = await fetch('/api/account/leave', { method: 'POST' });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(payload.error || 'Failed to leave workspace');
+        return;
+      }
+      toast.success('You have left the workspace. Switching to your personal workspace...');
+      setLeaveOpen(false);
+      window.location.href = '/dashboard';
+    } catch (err) {
+      console.error('[MembersTab] leave error:', err);
+      toast.error('Could not reach the server');
+    } finally {
+      setLeavingWorkspace(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
@@ -290,12 +313,24 @@ export function MembersTab() {
         title="Team members"
         description="People with access to this account. Roles control what each teammate can do."
         action={
-          <RequireRole min="admin">
-            <Button onClick={() => setInviteOpen(true)}>
-              <Plus className="size-4" />
-              Invite member
-            </Button>
-          </RequireRole>
+          <div className="flex flex-wrap items-center gap-2">
+            {accountRole && accountRole !== 'owner' && (
+              <Button
+                variant="outline"
+                onClick={() => setLeaveOpen(true)}
+                className="border-red-500/40 bg-red-500/10 text-red-300 hover:bg-red-500/20"
+              >
+                <LogOut className="size-4" />
+                Leave workspace
+              </Button>
+            )}
+            <RequireRole min="admin">
+              <Button onClick={() => setInviteOpen(true)}>
+                <Plus className="size-4" />
+                Invite member
+              </Button>
+            </RequireRole>
+          </div>
         }
       />
 
@@ -615,6 +650,44 @@ export function MembersTab() {
                 </>
               ) : (
                 'Remove member'
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={leaveOpen} onOpenChange={setLeaveOpen}>
+        <DialogContent className="bg-popover border-border sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-popover-foreground">
+              <AlertTriangle className="size-4 text-amber-400" />
+              Leave workspace
+            </DialogTitle>
+            <DialogDescription className="text-muted-foreground">
+              Leave this shared workspace? You will be moved to your own personal workspace immediately, and your login remains active.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="bg-popover border-border">
+            <Button
+              variant="outline"
+              onClick={() => setLeaveOpen(false)}
+              disabled={leavingWorkspace}
+              className="border-border text-muted-foreground hover:bg-muted"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleLeaveWorkspace}
+              disabled={leavingWorkspace}
+              className="bg-red-600 hover:bg-red-700 text-white"
+            >
+              {leavingWorkspace ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  Leaving...
+                </>
+              ) : (
+                'Leave workspace'
               )}
             </Button>
           </DialogFooter>

@@ -40,6 +40,10 @@ export function AiKnowledgeCard({
   const [content, setContent] = useState('');
   const [saving, setSaving] = useState(false);
   const [reindexing, setReindexing] = useState(false);
+  const [retrievalInfo, setRetrievalInfo] = useState<{
+    mode: string;
+    embeddedChunks: number;
+  } | null>(null);
   const loadedAccountIdRef = useRef<string | null>(null);
 
   const fetchDocs = useCallback(async () => {
@@ -47,8 +51,10 @@ export function AiKnowledgeCard({
     try {
       const res = await fetch('/api/ai/knowledge');
       const data = await res.json();
-      if (res.ok) setDocs(data.documents ?? []);
-      else toast.error(data.error ?? 'Failed to load knowledge base');
+      if (res.ok) {
+        setDocs(data.documents ?? []);
+        if (data.retrieval) setRetrievalInfo(data.retrieval);
+      } else toast.error(data.error ?? 'Failed to load knowledge base');
     } catch {
       toast.error('Failed to load knowledge base');
     } finally {
@@ -168,6 +174,13 @@ export function AiKnowledgeCard({
           {hasEmbeddingsKey
             ? ' Semantic search is on (embeddings key set).'
             : ' Using keyword search — add an embeddings key above for semantic search.'}
+          {retrievalInfo && (
+            <span className="ml-2 inline-flex items-center rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-foreground">
+              {retrievalInfo.mode === 'semantic_and_lexical'
+                ? `pgvector active (${retrievalInfo.embeddedChunks} vector chunks)`
+                : 'Lexical keyword search active'}
+            </span>
+          )}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

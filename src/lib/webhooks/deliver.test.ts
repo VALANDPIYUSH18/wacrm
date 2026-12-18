@@ -7,8 +7,34 @@ vi.mock('@/lib/whatsapp/encryption', () => ({
 }));
 
 // Control the SSRF guard per-test.
+const { isDeliverableMock } = vi.hoisted(() => ({
+  isDeliverableMock: vi.fn(async () => true),
+}));
 vi.mock('@/lib/webhooks/ssrf', () => ({
-  isDeliverableUrl: vi.fn(async () => true),
+  isDeliverableUrl: isDeliverableMock,
+  resolvePublicTarget: vi.fn(async (rawUrl: string) => {
+    if (!(await isDeliverableMock())) return null;
+    const parsed = new URL(rawUrl);
+    return {
+      url: parsed,
+      hostname: parsed.hostname,
+      address: '93.184.216.34',
+      family: 4 as const,
+    };
+  }),
+  pinnedPost: vi.fn(
+    async (
+      target: { url: URL },
+      options: { headers: Record<string, string>; body: string; timeoutMs: number }
+    ) =>
+      fetch(target.url.toString(), {
+        method: 'POST',
+        headers: options.headers,
+        body: options.body,
+        redirect: 'manual',
+        signal: AbortSignal.timeout(options.timeoutMs),
+      })
+  ),
 }));
 
 import { dispatchWebhookEvent, MAX_CONSECUTIVE_FAILURES } from './deliver';

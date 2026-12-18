@@ -110,11 +110,26 @@ export async function uploadAccountMedia(
   });
   if (upErr) throw new Error(upErr.message);
 
-  const {
-    data: { publicUrl },
-  } = supabase.storage.from(bucket).getPublicUrl(path);
+  // Private buckets (migration 053) require signed URLs for preview & Meta fetch.
+  // Fall back to getPublicUrl if signed URL creation isn't supported.
+  let resolvedUrl: string | undefined;
+  try {
+    const { data: signedData } = await supabase.storage
+      .from(bucket)
+      .createSignedUrl(path, 60 * 60 * 24 * 7);
+    resolvedUrl = signedData?.signedUrl;
+  } catch {
+    // ignore and fall back
+  }
 
-  return { publicUrl, path };
+  if (!resolvedUrl) {
+    const {
+      data: { publicUrl },
+    } = supabase.storage.from(bucket).getPublicUrl(path);
+    resolvedUrl = publicUrl;
+  }
+
+  return { publicUrl: resolvedUrl, path };
 }
 
 /**

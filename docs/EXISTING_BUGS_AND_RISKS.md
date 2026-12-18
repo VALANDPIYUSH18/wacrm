@@ -30,8 +30,8 @@ This document provides a realistic, production-focused assessment of potential p
 
 ### 2. Large Scale Broadcast Throttling
 - **Risk:** Meta WhatsApp Business Cloud API enforces strict tier limits (Tier 1: 1,000 conversations/24h, Tier 2: 10,000, Tier 3: 100,000, Tier 4: Unlimited).
-- **Current Safeguard:** `src/app/api/whatsapp/broadcast/route.ts` implements batch chunking and sleep intervals between dispatches.
-- **Recommendation:** For campaigns larger than 5,000 recipients, utilize background job queues (e.g., pg_boss or Vercel Queues) rather than running long-lived loops within a single HTTP request handler, which risks exceeding serverless execution timeouts (300s).
+- **Current Safeguard:** `src/app/api/whatsapp/broadcast/route.ts` implements batch chunking and delegates 10,000–50,000+ campaigns to the chained background batch worker (`POST /api/queues/broadcasts`) so large campaigns avoid single-request serverless timeouts (`300s`).
+- **Recommendation:** Monitor Meta tier quota via `GET /api/meta/health` before launching large campaigns.
 
 ### 3. Service Role Database Access in Payment Webhooks
 - **Risk:** Inbound webhooks from Razorpay and Stripe use the Supabase Service Role client to bypass RLS and record payments.

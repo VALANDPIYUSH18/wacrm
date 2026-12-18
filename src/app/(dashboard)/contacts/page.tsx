@@ -57,6 +57,12 @@ import { useCan } from '@/hooks/use-can';
 import { GatedButton } from '@/components/ui/gated-button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { getLeadTemperature, matchesSegmentRules, type SegmentRule } from '@/lib/contacts/segments';
+import {
+  COUNTRY_OPTIONS,
+  extractPhoneCountryCode,
+  getReferralSourceLabel,
+  REFERRAL_SOURCES,
+} from '@/lib/contacts/country-and-source';
 
 const PAGE_SIZE = 25;
 
@@ -96,6 +102,8 @@ export default function ContactsPage() {
   // All tags for display
   const [tagsMap, setTagsMap] = useState<Record<string, Tag>>({});
   const [segmentFilter, setSegmentFilter] = useState<'all' | 'hot' | 'opted_out'>('all');
+  const [countryFilter, setCountryFilter] = useState<string>('all');
+  const [sourceFilter, setSourceFilter] = useState<string>('all');
 
   // Guards against out-of-order fetch responses: each fetchContacts run
   // claims a sequence number and only the latest is allowed to commit its
@@ -164,6 +172,12 @@ export default function ContactsPage() {
         const like = `%${term}%`;
         query = query.or(`name.ilike.${like},phone.ilike.${like},email.ilike.${like}`);
       }
+      if (countryFilter !== 'all') {
+        query = query.eq('phone_country', countryFilter);
+      }
+      if (sourceFilter !== 'all') {
+        query = query.eq('referral_source', sourceFilter);
+      }
 
       const { data, count: exactCount, error } = await query;
       if (seq !== fetchSeq.current) return; // superseded by a newer fetch
@@ -207,7 +221,7 @@ export default function ContactsPage() {
 
     setContacts(enriched);
     setLoading(false);
-  }, [supabase, page, search, selectedTagIds, tagsMap]);
+  }, [supabase, page, search, selectedTagIds, tagsMap, countryFilter, sourceFilter]);
 
   // Load-once-on-mount-ish data fetches. Each setter inside runs
   // inside an async promise completion (Supabase await), not
@@ -323,7 +337,11 @@ export default function ContactsPage() {
   const allTags = Object.values(tagsMap).sort((a, b) =>
     a.name.localeCompare(b.name)
   );
-  const hasActiveFilters = search.trim().length > 0 || selectedTagIds.length > 0;
+  const hasActiveFilters =
+    search.trim().length > 0 ||
+    selectedTagIds.length > 0 ||
+    countryFilter !== 'all' ||
+    sourceFilter !== 'all';
 
   function toggleTagFilter(tagId: string) {
     setSelectedTagIds((prev) =>
@@ -484,6 +502,40 @@ export default function ContactsPage() {
               </button>
             ))}
           </div>
+
+          <select
+            aria-label="Filter by phone country"
+            value={countryFilter}
+            onChange={(e) => {
+              setCountryFilter(e.target.value);
+              setPage(0);
+            }}
+            className="h-9 rounded-md border border-border bg-card px-2.5 text-xs text-foreground shrink-0"
+          >
+            <option value="all">All Countries</option>
+            {COUNTRY_OPTIONS.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.name} ({c.dial})
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by referral source"
+            value={sourceFilter}
+            onChange={(e) => {
+              setSourceFilter(e.target.value);
+              setPage(0);
+            }}
+            className="h-9 rounded-md border border-border bg-card px-2.5 text-xs text-foreground shrink-0"
+          >
+            <option value="all">All Sources</option>
+            {REFERRAL_SOURCES.map((src) => (
+              <option key={src.value} value={src.value}>
+                {src.label}
+              </option>
+            ))}
+          </select>
         </div>
 
         {/* Active tag-filter chips */}
@@ -614,6 +666,14 @@ export default function ContactsPage() {
             ) : (
               contacts
                 .filter((contact) => {
+                  const derivedCountry =
+                    contact.phone_country ?? extractPhoneCountryCode(contact.phone);
+                  if (countryFilter !== 'all' && derivedCountry !== countryFilter) {
+                    return false;
+                  }
+                  if (sourceFilter !== 'all' && contact.referral_source !== sourceFilter) {
+                    return false;
+                  }
                   const rules: SegmentRule[] =
                     segmentFilter === 'hot'
                       ? [{ field: 'lead_score', op: 'gte', value: 50 }]
@@ -624,6 +684,9 @@ export default function ContactsPage() {
                 })
                 .map((contact) => {
                   const temp = getLeadTemperature(contact.lead_score);
+                  const countryCode =
+                    contact.phone_country ?? extractPhoneCountryCode(contact.phone);
+                  const sourceLabel = getReferralSourceLabel(contact.referral_source);
                   return (
                 <TableRow
                   key={contact.id}
@@ -653,10 +716,22 @@ export default function ContactsPage() {
                           Opted out
                         </span>
                       )}
+                      {sourceLabel && (
+                        <span className="inline-flex items-center rounded-full border border-border bg-muted/60 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                          {sourceLabel}
+                        </span>
+                      )}
                     </div>
                   </TableCell>
                   <TableCell className="text-muted-foreground font-mono text-xs">
-                    {contact.phone}
+                    <div className="flex items-center gap-1.5">
+                      <span>{contact.phone}</span>
+                      {countryCode && (
+                        <span className="rounded bg-muted px-1 py-0.5 text-[10px] font-sans font-medium text-muted-foreground">
+                          {countryCode}
+                        </span>
+                      )}
+                    </div>
                   </TableCell>
                   <TableCell className="text-muted-foreground hidden md:table-cell text-sm">
                     {contact.email || <span className="text-muted-foreground">-</span>}

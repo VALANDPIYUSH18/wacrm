@@ -156,6 +156,15 @@ export async function reviewApprovalRequest(
     throw new Error('Approval request has already been reviewed or is no longer pending');
   }
 
+  // Execute side-effect cleanly when an approval is granted (if applicable)
+  if (params.status === 'approved' && request.request_type) {
+    await applyApprovedSideEffect(supabase, {
+      accountId: params.accountId,
+      actorId: params.reviewerId,
+      approval: data as ApprovalRequest,
+    });
+  }
+
   // Record audit trail
   await logAuditEvent(supabase, {
     accountId: params.accountId,
@@ -172,6 +181,96 @@ export async function reviewApprovalRequest(
   });
 
   return data as ApprovalRequest;
+}
+
+/**
+ * Apply concrete CRM side-effects when a 4-eyes approval request is approved.
+ * Gracefully skips if the payload does not specify a target mutation field.
+ */
+async function applyApprovedSideEffect(
+  supabase: SupabaseClient,
+  params: { accountId: string; actorId: string; approval: ApprovalRequest }
+): Promise<void> {
+  const { approval } = params;
+  const payload = approval.requested_payload || {};
+
+  try {
+    if (
+      approval.request_type === 'catalog_price_change' &&
+      approval.entity_type === 'product'
+    ) {
+      const nextPrice = Number(
+        payload.newPrice ?? payload.overridePrice ?? payload.price
+      );
+      if (!Number.isNaN(nextPrice) && nextPrice >= 0) {
+        const tableApi = supabase.from('products');
+        if (tableApi && typeof tableApi.update === 'function') {
+          await tableApi
+            .update({ price: nextPrice, updated_at: new Date().toISOString() })
+            .eq('id', approval.entity_id)
+            .eq('account_id', params.accountId);
+          await logAuditEvent(supabase, {
+            accountId: params.accountId,
+            actorId: params.actorId,
+            action: 'approval.executed',
+            entityType: 'product',
+            entityId: approval.entity_id,
+            details: { approvalId: approval.id, newPrice: nextPrice },
+          });
+        }
+      }
+    } else if (
+      approval.request_type === 'price_override' &&
+      approval.entity_type === 'deal'
+    ) {
+      const nextValue = Number(
+        payload.overridePrice ?? payload.newValue ?? payload.value
+      );
+      if (!Number.isNaN(nextValue) && nextValue >= 0) {
+        const tableApi = supabase.from('deals');
+        if (tableApi && typeof tableApi.update === 'function') {
+          await tableApi
+            .update({ value: nextValue, updated_at: new Date().toISOString() })
+            .eq('id', approval.entity_id)
+            .eq('account_id', params.accountId);
+          await logAuditEvent(supabase, {
+            accountId: params.accountId,
+            actorId: params.actorId,
+            action: 'approval.executed',
+            entityType: 'deal',
+            entityId: approval.entity_id,
+            details: { approvalId: approval.id, overridePrice: nextValue },
+          });
+        }
+      }
+    } else if (
+      approval.request_type === 'refund' &&
+      (approval.entity_type === 'order' || approval.entity_type === 'payment_order')
+    ) {
+      const targetTable = approval.entity_type === 'order' ? 'orders' : 'payment_orders';
+      const tableApi = supabase.from(targetTable);
+      if (tableApi && typeof tableApi.update === 'function') {
+        const updateFields =
+          targetTable === 'orders'
+            ? { payment_status: 'refunded', updated_at: new Date().toISOString() }
+            : { status: 'refunded' };
+        await tableApi
+          .update(updateFields)
+          .eq('id', approval.entity_id)
+          .eq('account_id', params.accountId);
+        await logAuditEvent(supabase, {
+          accountId: params.accountId,
+          actorId: params.actorId,
+          action: 'approval.executed',
+          entityType: approval.entity_type,
+          entityId: approval.entity_id,
+          details: { approvalId: approval.id, refunded: true },
+        });
+      }
+    }
+  } catch (err) {
+    console.error('Failed to apply approved side-effect:', err);
+  }
 }
 
 /**
@@ -331,4 +430,80 @@ export async function adjustInventory(
   });
 
   return result;
+}
+
+/**
+ * Transfer stock units atomically between two warehouse/store locations.
+ * Deducts from source first (enforcing >= 0 stock) and credits destination,
+ * rolling back source if the destination credit fails.
+ */
+export async function transferInventory(
+  supabase: SupabaseClient,
+  params: {
+    accountId: string;
+    actorId?: string;
+    productId: string;
+    fromLocation: string;
+    toLocation: string;
+    quantity: number;
+  }
+): Promise<{ source: InventoryItem; destination: InventoryItem }> {
+  const fromLoc = params.fromLocation.trim();
+  const toLoc = params.toLocation.trim();
+  const qty = Math.trunc(Number(params.quantity));
+
+  if (!fromLoc || !toLoc) {
+    throw new Error('Both source and destination locations are required');
+  }
+  if (fromLoc.toLowerCase() === toLoc.toLowerCase()) {
+    throw new Error('Source and destination locations must be different');
+  }
+  if (!Number.isFinite(qty) || qty <= 0) {
+    throw new Error('Transfer quantity must be a positive integer');
+  }
+
+  const source = await adjustInventory(supabase, {
+    accountId: params.accountId,
+    actorId: params.actorId,
+    productId: params.productId,
+    locationName: fromLoc,
+    quantityOnHandDelta: -qty,
+  });
+
+  let destination: InventoryItem;
+  try {
+    destination = await adjustInventory(supabase, {
+      accountId: params.accountId,
+      actorId: params.actorId,
+      productId: params.productId,
+      locationName: toLoc,
+      quantityOnHandDelta: qty,
+    });
+  } catch (err) {
+    // Compensate source deduction so stock is never lost on partial failure
+    await adjustInventory(supabase, {
+      accountId: params.accountId,
+      actorId: params.actorId,
+      productId: params.productId,
+      locationName: fromLoc,
+      quantityOnHandDelta: qty,
+    }).catch(() => null);
+    throw err;
+  }
+
+  await logAuditEvent(supabase, {
+    accountId: params.accountId,
+    actorId: params.actorId,
+    action: 'inventory.transferred',
+    entityType: 'inventory_item',
+    entityId: params.productId,
+    details: {
+      productId: params.productId,
+      fromLocation: fromLoc,
+      toLocation: toLoc,
+      quantity: qty,
+    },
+  });
+
+  return { source, destination };
 }

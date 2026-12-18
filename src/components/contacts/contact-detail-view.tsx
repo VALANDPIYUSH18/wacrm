@@ -4,6 +4,11 @@ import { useState, useEffect, useCallback } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { formatCurrency } from '@/lib/currency';
+import {
+  extractPhoneCountryCode,
+  getCountryLabel,
+  REFERRAL_SOURCES,
+} from '@/lib/contacts/country-and-source';
 import { toast } from 'sonner';
 import type { Contact, Tag, ContactTag, ContactNote, CustomField, ContactCustomValue, Deal, MessageTemplate } from '@/types';
 import {
@@ -71,6 +76,7 @@ export function ContactDetailView({
   const [editPhone, setEditPhone] = useState('');
   const [editEmail, setEditEmail] = useState('');
   const [editCompany, setEditCompany] = useState('');
+  const [editSource, setEditSource] = useState('');
   const [savingDetails, setSavingDetails] = useState(false);
 
   // Tags tab
@@ -110,6 +116,7 @@ export function ContactDetailView({
       setEditPhone(data.phone);
       setEditEmail(data.email ?? '');
       setEditCompany(data.company ?? '');
+      setEditSource(data.referral_source ?? '');
     }
     setLoading(false);
   }, [contactId, supabase]);
@@ -212,8 +219,10 @@ export function ContactDetailView({
       .update({
         name: editName.trim() || null,
         phone: editPhone.trim(),
+        phone_country: extractPhoneCountryCode(editPhone.trim()),
         email: editEmail.trim() || null,
         company: editCompany.trim() || null,
+        referral_source: editSource.trim() || null,
         updated_at: new Date().toISOString(),
       })
       .eq('id', contactId);
@@ -530,6 +539,31 @@ export function ContactDetailView({
                       onChange={(e) => setEditCompany(e.target.value)}
                       className="bg-muted border-border text-foreground h-8 text-sm"
                     />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1.5">
+                      <Label className="text-muted-foreground text-xs">Country</Label>
+                      <div className="h-8 rounded-md border border-border bg-muted/60 px-2.5 flex items-center text-xs text-muted-foreground">
+                        {getCountryLabel(
+                          contact.phone_country ?? extractPhoneCountryCode(contact.phone)
+                        ) || 'Unknown'}
+                      </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-muted-foreground text-xs">Referral Source</Label>
+                      <select
+                        value={editSource}
+                        onChange={(e) => setEditSource(e.target.value)}
+                        className="w-full h-8 rounded-md border border-border bg-muted px-2 text-xs text-foreground"
+                      >
+                        <option value="">Not specified</option>
+                        {REFERRAL_SOURCES.map((src) => (
+                          <option key={src.value} value={src.value}>
+                            {src.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
                   <Button
                     onClick={saveDetails}
