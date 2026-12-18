@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api'
+import { getMediaUrl, openMediaStream } from '@/lib/whatsapp/meta-api'
 import { decrypt } from '@/lib/whatsapp/encryption'
 
 export async function GET(
@@ -67,18 +67,25 @@ export async function GET(
     // Get the download URL from Meta
     const mediaInfo = await getMediaUrl({ mediaId, accessToken })
 
-    // Download the binary data
-    const { buffer, contentType } = await downloadMedia({
-      downloadUrl: mediaInfo.url,
-      accessToken,
-    })
+    // Stream the binary payload directly to avoid buffering large files in RAM
+    const { stream, contentType, contentLength, fallbackBuffer } =
+      await openMediaStream({
+        downloadUrl: mediaInfo.url,
+        accessToken,
+      })
 
-    return new Response(new Uint8Array(buffer), {
+    const headers: Record<string, string> = {
+      'Content-Type': contentType || mediaInfo.mimeType || 'application/octet-stream',
+      'Cache-Control': 'private, max-age=3600',
+    }
+    if (contentLength) {
+      headers['Content-Length'] = contentLength
+    }
+
+    const body = stream ?? (fallbackBuffer ? new Uint8Array(fallbackBuffer) : null)
+    return new Response(body, {
       status: 200,
-      headers: {
-        'Content-Type': contentType || mediaInfo.mimeType || 'application/octet-stream',
-        'Cache-Control': 'public, max-age=86400',
-      },
+      headers,
     })
   } catch (error) {
     console.error('Error in WhatsApp media GET:', error)

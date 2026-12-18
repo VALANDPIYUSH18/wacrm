@@ -1037,6 +1037,58 @@ export interface DownloadMediaArgs {
   accessToken: string
 }
 
+const ALLOWED_MEDIA_HOST_SUFFIXES = [
+  '.fbsbx.com',
+  '.fbcdn.net',
+  '.whatsapp.net',
+  '.facebook.com',
+]
+
+/** Verify Meta's returned media download URL is HTTPS and hosted by Meta CDN. */
+export function isAllowedMetaMediaUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl)
+    if (parsed.protocol !== 'https:') return false
+    const host = parsed.hostname.toLowerCase()
+    return ALLOWED_MEDIA_HOST_SUFFIXES.some(
+      (suffix) => host === suffix.slice(1) || host.endsWith(suffix)
+    )
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Open a streaming response for a Meta media download URL without buffering
+ * large video or PDF payloads in serverless memory.
+ */
+export async function openMediaStream(args: DownloadMediaArgs): Promise<{
+  stream: ReadableStream<Uint8Array> | null
+  contentType: string
+  contentLength: string | null
+  fallbackBuffer?: Buffer
+}> {
+  const { downloadUrl, accessToken } = args
+  if (!isAllowedMetaMediaUrl(downloadUrl)) {
+    throw new Error('Untrusted media download host')
+  }
+  const response = await fetch(downloadUrl, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    redirect: 'manual',
+  })
+  if (!response.ok) {
+    throw new Error(`Media download failed: ${response.status}`)
+  }
+  const contentType =
+    response.headers.get('content-type') || 'application/octet-stream'
+  const contentLength = response.headers.get('content-length')
+  if (response.body) {
+    return { stream: response.body, contentType, contentLength }
+  }
+  const fallbackBuffer = Buffer.from(await response.arrayBuffer())
+  return { stream: null, contentType, contentLength, fallbackBuffer }
+}
+
 /**
  * Fetch the binary bytes for a media URL obtained from getMediaUrl.
  * Step two of the media-proxy flow.
