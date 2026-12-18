@@ -28,8 +28,12 @@ clone or fork it to run your own CRM.
   notes.
 - **Contacts + tags + custom fields**, CSV import, deduplication.
 - **Sales pipelines** (Kanban) with deals linked to conversations.
-- **Broadcasts** with Meta-approved templates, delivery + read
-  tracking, per-recipient variable substitution.
+- **Broadcasts & Meta Health Monitor** with Meta-approved templates, delivery + read
+  tracking, per-recipient variable substitution, **live Meta quality rating & 24h message limit tiers**, and monthly workspace quota tracking.
+- **Omnichannel Inbox (WhatsApp, Instagram DM, Facebook Messenger)** — multiple agents, auto-routing, SLA alerts, CSAT, canned replies, saved-name preservation, and streaming media proxy.
+- **Google OAuth & Indian GSTIN Auto-Fill** — 1-click Google login/signup, 15-character GSTIN Mod-36 validation + live GSTINCheck lookup filling workspace PAN, State, Legal/Trade Name, Address & `INR` currency automatically.
+- **14-Day Free Growth Trial & Demo Data Seeder** — new signups start with a 14-day Growth trial and 1-click realistic demo contacts/chats/deals/products.
+- **Commerce, Partner Program & AI Voice** — Razorpay & Stripe in-chat payment links, printable PDF invoices, Shopify/WooCommerce sync, partner referral commissions (`/partner`), AI voice calls (`/calls`), and Superadmin console (`/admin`).
 - **No-code automations** — triggers on inbound messages, new
   contacts, keywords, or schedule; conditional branches, waits,
   tags, webhooks. Visual builder.
@@ -134,8 +138,13 @@ Full walkthrough with screenshots:
 
 ## Documentation
 
-Full self-host documentation — Supabase migrations, WhatsApp Business
-API config, and production deploy — lives at
+Complete documentation in this repository:
+- [Complete Master Handbook](./docs/WACRM_COMPLETE_DOCUMENTATION.md) — Full architecture, features, migrations `001`–`048`, env vars, webhooks & commands
+- [Implementation Guide & User Stories](./docs/IMPLEMENTATION_GUIDE_AND_USER_STORIES.md) — Step-by-step setup & plain-English user stories
+- [Public REST API Guide](./docs/public-api.md) — `/api/v1/*` endpoints & webhooks
+- [Feature Inventory](./docs/ACTUAL_FEATURE_INVENTORY.md), [Integration Status](./docs/INTEGRATION_STATUS.md), & [Route/DB Map](./docs/FRONTEND_BACKEND_DATABASE_MAP.md)
+
+Upstream template docs also live at
 **[wacrm.tech/docs](https://wacrm.tech/docs)**
 (source: [ArnasDon/wacrm-site](https://github.com/ArnasDon/wacrm-site)).
 

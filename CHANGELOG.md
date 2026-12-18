@@ -9,6 +9,24 @@ Versions follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Pre-1.0, `MINOR` bumps cover new modules; `PATCH` bumps cover bug fixes
 and polish.
 
+## [0.8.0] — 2026-12-18
+
+Enterprise SaaS, Indian Business Onboarding, Meta Health & Reliability update on `orante`:
+
+### Added
+
+- **Google OAuth Sign-In & Sign-Up.** Reusable `GoogleAuthButton` (`src/components/auth/google-auth-button.tsx`), centralized post-auth redirect builder (`src/lib/auth/redirect.ts`), OAuth error forwarding in `GET /api/auth/callback` (`src/app/auth/callback/route.ts`), and `name` fallback in `handle_new_user()` (**Migration `047_google_oauth_profile_name.sql`**).
+- **Indian GSTIN Verification & Business Profile Auto-Fill.** Server lookup (`src/lib/gst/lookup.ts`, `GET /api/gst/lookup`) supporting `GSTINCheck`, `Sandbox.co.in`, `AppyFlow`, or custom REST providers with built-in Mod-36 checksum verification and offline PAN/State/Entity decoder (`src/lib/gst/gstin.ts`). Wired into `/signup`, First-Time Onboarding Step 1, and **Settings → Your profile** (`POST /api/account/gst`), persisting onto `accounts` and defaulting workspace currency to `INR` (**Migration `048_gst_business_profile.sql`**).
+- **14-Day Growth Free Trial & Demo Data Seeder.** Auto-provisions a 14-day `growth` trial on new account signup (**Migration `046_free_trial_growth.sql`**), plus 1-click **Load Sample Demo Data** (`POST /api/demo/seed`) and sales outreach playbook/CSV template (`docs/target-businesses-and-outreach-playbook.md`).
+- **Meta Account Health & 24h Message Limit Monitor.** Unified `GET /api/meta/health` endpoint and `MetaHealthCard` component on `/broadcasts`, **Settings → WhatsApp**, and **Settings → IG & Messenger**, displaying live Meta `quality_rating`, `whatsapp_business_manager_messaging_limit` (`250 / 24h` to `Unlimited / 24h`), `health_status.can_send_message`, Facebook Page / Instagram token health checks, and monthly CRM broadcast quota.
+- **Omnichannel, Partner Portal, AI Voice & Superadmin Extensions.** Added Instagram DM & Messenger channels (`042`), Shopify/WooCommerce/CRM store sync (`043`), automated Partner Referral Program (`044`), AI Voice Calling (`045`), Phase 1/2 Inbox Routing, SLA, CSAT, Scheduled Messages, Drip Campaigns, Invoices (`040`–`041`), Ads Attribution (`039`), and Superadmin Plan Editor.
+- **Health Check & Media Streaming.** Added public `GET /api/health` (`#827`) and streaming Meta CDN proxy (`openMediaStream()` with host validation in `src/app/api/whatsapp/media/[mediaId]/route.ts`, `#828`).
+
+### Fixed
+
+- **Preserve Saved Contact Names (`#833`).** Incoming WhatsApp webhooks (`src/app/api/whatsapp/webhook/route.ts` via `src/lib/contacts/preserve-name.ts`) no longer overwrite custom CRM contact names with sender WhatsApp profile names.
+- **Docs & Onboarding.** Added [`docs/WACRM_COMPLETE_DOCUMENTATION.md`](./docs/WACRM_COMPLETE_DOCUMENTATION.md), [`docs/IMPLEMENTATION_GUIDE_AND_USER_STORIES.md`](./docs/IMPLEMENTATION_GUIDE_AND_USER_STORIES.md), `CLAUDE.md`, and `.tours/new-joiner-wacrm-overview.tour`.
+
 ## [0.7.0] — 2026-07-02
 
 Promotes the AI assistant to a first-class **AI Agents** section in the

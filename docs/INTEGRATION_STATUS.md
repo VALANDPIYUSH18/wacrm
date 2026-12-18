@@ -15,6 +15,8 @@ This document details the operational status, security posture, configuration, a
 | **Inbound Webhook** | `/api/whatsapp/webhook` verifying `X-Hub-Signature-256` HMAC with App Secret. |
 | **Template Management** | Synchronize catalog from Meta (`/api/whatsapp/templates/sync`), create & submit for review (`/submit`), edit existing (`PATCH /templates/[id]`), and resilient deletion (`DELETE /templates/[id]`) that cleans local records if Meta returns object not found. |
 | **Interactive Features** | Button quick replies, interactive list menus, location sharing, media uploads (audio/opus, images, PDFs, videos), and emoji reactions. |
+| **Media & Contact Handling** | Streaming Meta CDN media proxy with host allowlist (`openMediaStream()` in `/api/whatsapp/media/[mediaId]`), plus saved CRM contact name preservation (`src/lib/contacts/preserve-name.ts`). |
+| **Meta Account Health & Limits** | Live diagnostic check (`GET /api/meta/health`) reading `quality_rating`, `whatsapp_business_manager_messaging_limit`, and `health_status` from Graph API v21.0 with fallback to core fields. |
 
 ---
 
@@ -60,3 +62,27 @@ This document details the operational status, security posture, configuration, a
   - Events: `message.received`, `message.sent`, `contact.created`, `deal.stage_changed`, `payment.completed`.
   - Signature: `X-WACRM-Signature: sha256=<hex_hmac>` using endpoint secret.
   - Delivery History: Recorded in `webhook_deliveries` with status code, attempt count, and response payload.
+
+---
+
+## 5. Instagram DM & Facebook Messenger (`social_channels`)
+
+- **Configuration:** Stored per workspace in `social_channels` (Migration `042`) with AES-256-GCM encrypted Page/IG tokens via `/api/channels`.
+- **Webhooks:** `/api/instagram/webhook` and `/api/messenger/webhook` verify `X-Hub-Signature-256` against `META_APP_SECRET` and normalize events via `src/lib/channels/handle-social-webhook.ts`.
+- **Live Token Health:** Checked in `/api/meta/health` via `probeSocialChannelToken()` pinging `graph.facebook.com/v21.0`.
+
+---
+
+## 6. Indian GSTIN Lookup & Profile Provisioning
+
+- **Validation & Decoding:** `src/lib/gst/gstin.ts` checks 15-character format and official base-36 Mod-36 checksum, extracting PAN, State Code, State Name, and Entity Type offline.
+- **Live Registry Lookup:** `src/lib/gst/lookup.ts` (`GET /api/gst/lookup`, rate-limited) supports **GSTINCheck** (`GSTINCHECK_API_KEY`), **Sandbox.co.in** (`SANDBOX_API_KEY` + `SANDBOX_API_SECRET`), **AppyFlow** (`APPYFLOW_KEY_SECRET`), or custom `GST_LOOKUP_URL`, returning Legal Name, Trade Name, Status, Registration Date, and Registered Address.
+- **Persistence:** `POST /api/account/gst` and `handle_new_user()` (Migration `048`) populate `accounts.gst_*`, workspace name, and `default_currency = 'INR'`.
+
+---
+
+## 7. Google OAuth & Store / Voice Extensions
+
+- **Google OAuth (`src/components/auth/google-auth-button.tsx`):** Supabase PKCE OAuth flow through `/auth/callback`, preserving invite/referral context and `wacrm_pending_gst` across redirect (`Migration 047`).
+- **Storefront & CRM Integrations (`Migration 043`):** Shopify & WooCommerce webhooks (`/api/integrations/shopify/webhook`, `/woocommerce/webhook`) and HubSpot/Zoho sync (`/api/integrations`).
+- **AI Voice Calling (`Migration 045`):** Supports Bolna, Vapi, Retell, and Twilio call initiation (`/api/calls`) and verified call webhook logging (`/api/calls/webhook`).

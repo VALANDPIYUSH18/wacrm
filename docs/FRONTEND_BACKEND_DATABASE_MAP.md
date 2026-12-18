@@ -143,3 +143,37 @@ This reference maps every frontend route, interactive component, API endpoint, a
 - **Database Tables:**
   - `whatsapp_config`, `accounts`, `profiles`, `account_invitations`
   - `api_keys`, `webhook_endpoints`, `subscriptions`
+
+---
+
+### 9. Auth, Google OAuth & Indian GSTIN Auto-Fill
+- **Frontend Routes & Components:**
+  - `/login`, `/signup` (`src/app/(auth)/*`), `/auth/callback`
+  - `GoogleAuthButton` (`src/components/auth/google-auth-button.tsx`)
+  - `GstLookupField` (`src/components/auth/gst-lookup-field.tsx`), `FirstTimeOnboardingModal`, `ProfileForm`
+- **Backend Endpoints:**
+  - `GET /api/gst/lookup` (Rate-limited Mod-36 validator + GSTINCheck/GSP lookup)
+  - `POST /api/account/gst` (Persist workspace GST profile & set `INR`)
+  - `POST /api/demo/seed` (One-click sample CRM data seeder)
+- **Database Tables & Triggers:**
+  - `accounts` (`gstin`, `gst_legal_name`, `gst_trade_name`, `gst_pan`, `gst_state`, `gst_address`, etc.)
+  - `handle_new_user()` trigger (Migrations `046`–`048`: trial + Google fallback + GST bootstrap)
+
+---
+
+### 10. Meta Health Check, Message Limits & Uptime
+- **Frontend Components:**
+  - `MetaHealthCard` (`src/components/settings/meta-health-card.tsx`) on `/broadcasts`, `/settings?tab=whatsapp`, `/settings?tab=channels`
+- **Backend Endpoints:**
+  - `GET /api/meta/health` (WhatsApp `quality_rating`, `whatsapp_business_manager_messaging_limit`, `health_status`, FB/IG token probe, monthly broadcast quota)
+  - `GET /api/health` (Public uptime probe returning `{ status: "ok", timestamp }`)
+
+---
+
+### 11. Omnichannel Channels, Partner Portal, AI Voice & Superadmin
+- **Frontend Routes:** `/partner`, `/calls`, `/admin`, `/orders`, `/campaigns`, `/settings?tab=channels`
+- **Backend Endpoints:**
+  - `/api/channels`, `/api/instagram/webhook`, `/api/messenger/webhook`
+  - `/api/integrations/*`, `/api/partner/*`, `/api/calls/*`, `/api/admin/*`
+- **Database Tables:**
+  - `social_channels` (`042`), `workspace_integrations` (`043`), `partners` / `partner_referrals` / `partner_commissions` (`044`), `voice_agent_configs` / `voice_calls` (`045`)

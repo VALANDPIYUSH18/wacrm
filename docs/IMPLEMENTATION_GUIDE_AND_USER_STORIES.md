@@ -35,7 +35,7 @@ flowchart LR
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - `SUPABASE_SERVICE_ROLE_KEY` *(server-only — never expose in client code)*
-2. In **Supabase SQL Editor**, run all SQL files in [`supabase/migrations/`](../supabase/migrations) in numerical order (`001_initial_schema.sql` through `045_ai_voice_calls.sql`):
+2. In **Supabase SQL Editor**, run all SQL files in [`supabase/migrations/`](../supabase/migrations) in numerical order (`001_initial_schema.sql` through `048_gst_business_profile.sql`):
    - `001`–`038`: Core multi-tenant tables, RLS policies, WhatsApp config, inbox, pipelines, broadcasts, flows, AI knowledge base, orders, inventory.
    - `039`: Click-to-WhatsApp Ads attribution fields.
    - `040`: Canned replies, auto-routing, business hours, SLA, CSAT.
@@ -44,6 +44,9 @@ flowchart LR
    - `043`: Shopify, WooCommerce, HubSpot, and Zoho integrations (`workspace_integrations`).
    - `044`: Partner & Reseller Program (`partners`, `partner_referrals`, `partner_commissions`).
    - `045`: AI Voice Calling (`voice_agent_configs`, `voice_calls`).
+   - `046`: Auto-provision 14-day Growth trial (`handle_new_user()`).
+   - `047`: Google OAuth `name` fallback in `handle_new_user()`.
+   - `048`: Indian GSTIN & business profile columns on `accounts` (`default_currency = 'INR'`).
 
 ### Step 3: Configure Environment Variables (Local & Vercel)
 Set these environment variables in `.env.local` and in **Vercel → Project Settings → Environment Variables**:
@@ -62,6 +65,8 @@ Set these environment variables in `.env.local` and in **Vercel → Project Sett
   - `META_APP_ID` — needed if submitting WhatsApp templates with image headers.
   - `CRON_SECRET` and `AUTOMATION_CRON_SECRET` — bearer secrets for 15-minute scheduled jobs in [`vercel.json`](../vercel.json) (`/api/inbox/cron`, `/api/flows/cron`, `/api/automations/cron`).
   - `PLATFORM_ADMIN_EMAILS` — comma-separated Superadmin email addresses allowed to access `/admin`.
+- **Optional (Live Indian GSTIN Lookup):**
+  - `GSTINCHECK_API_KEY` (or `SANDBOX_API_KEY` + `SANDBOX_API_SECRET`, `APPYFLOW_KEY_SECRET`, or `GST_LOOKUP_URL` + `GST_API_KEY`). Without these, WACRM still verifies GSTIN Mod-36 checksums and decodes PAN, State, and Entity Type offline.
 
 ### Step 4: Verify Locally Before Deploying
 Run the quality checks in order:
@@ -104,6 +109,22 @@ npm run build
   - Unauthenticated users visiting protected pages (`/inbox`, `/calls`, `/partner`, `/admin`, `/settings`) are redirected to `/login` by [`src/middleware.ts`](../src/middleware.ts).
   - Admins can create invite links in Settings; invited users join via `/join/[token]`.
   - Viewers cannot edit workspace settings or change subscriptions.
+
+#### Story 1.2 — Google OAuth & Automatic GSTIN Profile Creation
+- **As a** New Business Owner,  
+  **I want** to sign up with Google or email and enter my 15-character GSTIN so my workspace details fill automatically,  
+  **so that** I can start my 14-day Growth trial in seconds without retyping tax details.
+- **Acceptance Criteria:**
+  - `/signup` and `/login` support **Continue with Google** via Supabase PKCE (`src/app/auth/callback/route.ts`).
+  - Entering a valid 15-character GSTIN on `/signup`, Onboarding Step 1, or `/settings?tab=profile` calls `GET /api/gst/lookup`, populates Legal Name, Trade Name, PAN, State, Entity Type, and Address, saves to `accounts`, and sets `default_currency = 'INR'`.
+  - First-time users can click **Load Sample Demo Data** (`POST /api/demo/seed`) to test the CRM immediately.
+
+#### Story 1.3 — Meta Account Health & 24h Message Limit Visibility
+- **As a** Broadcast Operator,  
+  **I want** to see WhatsApp quality rating (`GREEN`/`YELLOW`/`RED`), Meta's 24h messaging limit tier, workspace broadcast quota, and Facebook/IG token health before sending campaigns,  
+  **so that** I catch expired tokens or tier limits before a broadcast fails.
+- **Acceptance Criteria:**
+  - `GET /api/meta/health` queries `quality_rating`, `whatsapp_business_manager_messaging_limit`, and `health_status` from Meta Graph API (`v21.0`), probes connected Facebook/Instagram tokens, and displays `MetaHealthCard` on `/broadcasts`, `/settings?tab=whatsapp`, and `/settings?tab=channels`.
 
 ---
 
