@@ -29,6 +29,7 @@ import {
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { SettingsPanelHead } from './settings-panel-head';
 import { WhatsAppEmbeddedButton } from './whatsapp-embedded-button';
+import { MetaHealthCard } from './meta-health-card';
 import {
   Accordion,
   AccordionItem,
@@ -492,6 +493,9 @@ export function WhatsAppConfig() {
               </div>
             </Alert>
           )}
+
+          {/* Live Meta Health, Quality Rating & 24h Message Limit */}
+          <MetaHealthCard />
 
           {/* Connection Status */}
           <Alert className="bg-card border-border">

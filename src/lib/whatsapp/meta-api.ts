@@ -16,11 +16,28 @@ export interface MetaSendResult {
   messageId: string
 }
 
+export interface MetaHealthEntity {
+  entity_type?: string
+  id?: string
+  can_send_message?: string
+  errors?: Array<{
+    error_code?: number
+    error_description?: string
+    possible_solution?: string
+  }>
+}
+
 export interface MetaPhoneInfo {
   id: string
   display_phone_number: string
   verified_name?: string
   quality_rating?: string
+  whatsapp_business_manager_messaging_limit?: string
+  messaging_limit_tier?: string
+  health_status?: {
+    can_send_message?: string
+    entities?: MetaHealthEntity[]
+  }
   whatsapp_business_account?: { id: string }
 }
 
@@ -49,21 +66,46 @@ export interface VerifyPhoneNumberArgs {
 }
 
 /**
- * Verify a Meta phone number ID by fetching its public metadata
- * (display_phone_number, verified_name, quality_rating).
+ * Verify a Meta phone number ID by fetching its metadata, quality rating,
+ * messaging limit tier (`whatsapp_business_manager_messaging_limit`), and
+ * asset health status (`health_status`), falling back safely to core fields
+ * if an older/restricted token rejects extended diagnostic fields.
  */
 export async function verifyPhoneNumber(
   args: VerifyPhoneNumberArgs
 ): Promise<MetaPhoneInfo> {
   const { phoneNumberId, accessToken } = args
-  const url = `${META_API_BASE}/${phoneNumberId}?fields=id,display_phone_number,verified_name,quality_rating`
-  const response = await fetch(url, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
+  const extendedFields =
+    'id,display_phone_number,verified_name,quality_rating,whatsapp_business_manager_messaging_limit,health_status'
+  const coreFields = 'id,display_phone_number,verified_name,quality_rating'
+
+  const response = await fetch(
+    `${META_API_BASE}/${phoneNumberId}?fields=${extendedFields}`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: 'no-store',
+    }
+  )
+  if (response.ok) {
+    return response.json()
   }
-  return response.json()
+
+  // Only retry core fields on 400 (unknown/deprecated field error); auth/rate errors throw immediately
+  if (response.status === 400) {
+    const fallbackRes = await fetch(
+      `${META_API_BASE}/${phoneNumberId}?fields=${coreFields}`,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        cache: 'no-store',
+      }
+    )
+    if (fallbackRes.ok) {
+      return fallbackRes.json()
+    }
+    return await throwMetaError(fallbackRes, `Meta API error: ${fallbackRes.status}`)
+  }
+
+  return await throwMetaError(response, `Meta API error: ${response.status}`)
 }
 
 /**

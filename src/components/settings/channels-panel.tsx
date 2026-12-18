@@ -24,6 +24,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { SettingsPanelHead } from './settings-panel-head';
+import { MetaHealthCard } from './meta-health-card';
 
 interface SocialChannelRow {
   id: string;
@@ -187,6 +188,8 @@ export function ChannelsPanel() {
         title="Omnichannel Messaging"
         description="Connect Instagram DM (with Comment-to-DM & Story replies) and Facebook Messenger alongside WhatsApp."
       />
+
+      <MetaHealthCard compact />
 
       {migrationPending && (
         <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-400">

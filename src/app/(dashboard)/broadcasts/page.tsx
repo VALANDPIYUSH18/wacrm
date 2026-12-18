@@ -17,6 +17,7 @@ import { Radio, Plus, Loader2 } from 'lucide-react';
 import { useCan } from '@/hooks/use-can';
 import { GatedButton } from '@/components/ui/gated-button';
 import { getBroadcastStatus } from '@/lib/broadcast-status';
+import { MetaHealthCard } from '@/components/settings/meta-health-card';
 
 /**
  * Poll cadence while any broadcast is sending. Kept modest so we don't
@@ -200,6 +201,8 @@ export default function BroadcastsPage() {
           New Broadcast
         </GatedButton>
       </div>
+
+      <MetaHealthCard compact />
 
       {broadcasts.length === 0 ? (
         <div className="flex h-64 flex-col items-center justify-center rounded-xl border border-border bg-card">
