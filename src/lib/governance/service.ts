@@ -7,6 +7,28 @@ import type {
 } from './types';
 
 /**
+ * Resolve `profiles.id` when callers pass either `profiles.id` or `auth.uid()` (`profiles.user_id`).
+ */
+async function resolveProfileId(
+  supabase: SupabaseClient,
+  idOrUserId: string
+): Promise<string> {
+  try {
+    const tbl = supabase?.from?.('profiles');
+    if (!tbl || typeof tbl.select !== 'function') return idOrUserId;
+    const sel = tbl.select('id');
+    if (!sel || typeof sel.or !== 'function') return idOrUserId;
+    const { data } = await sel
+      .or(`id.eq.${idOrUserId},user_id.eq.${idOrUserId}`)
+      .limit(1)
+      .maybeSingle();
+    return (data?.id as string | undefined) ?? idOrUserId;
+  } catch {
+    return idOrUserId;
+  }
+}
+
+/**
  * Record an immutable audit log entry for governance and compliance.
  */
 export async function logAuditEvent(
@@ -22,11 +44,15 @@ export async function logAuditEvent(
     userAgent?: string | null;
   }
 ): Promise<AuditLogEntry | null> {
+  const actorProfileId = params.actorId
+    ? await resolveProfileId(supabase, params.actorId)
+    : null;
+
   const { data, error } = await supabase
     .from('audit_logs')
     .insert({
       account_id: params.accountId,
-      actor_id: params.actorId || null,
+      actor_id: actorProfileId,
       action: params.action,
       entity_type: params.entityType,
       entity_id: params.entityId,
@@ -59,11 +85,13 @@ export async function createApprovalRequest(
     requestedPayload: Record<string, unknown>;
   }
 ): Promise<ApprovalRequest> {
+  const requesterProfileId = await resolveProfileId(supabase, params.requestedBy);
+
   const { data, error } = await supabase
     .from('approval_requests')
     .insert({
       account_id: params.accountId,
-      requested_by: params.requestedBy,
+      requested_by: requesterProfileId,
       request_type: params.requestType,
       entity_type: params.entityType,
       entity_id: params.entityId,
@@ -125,14 +153,19 @@ export async function reviewApprovalRequest(
     throw new Error(`Request has already been ${request.status}`);
   }
 
+  const reviewerProfileId = await resolveProfileId(supabase, params.reviewerId);
+
   // 4-Eyes Principle Verification: A user cannot approve their own financial request
-  if (request.requested_by === params.reviewerId) {
+  if (
+    request.requested_by === params.reviewerId ||
+    request.requested_by === reviewerProfileId
+  ) {
     throw new Error('4-Eyes Violation: Initiators cannot review their own approval requests');
   }
 
   const updates: Record<string, unknown> = {
     status: params.status,
-    reviewed_by: params.reviewerId,
+    reviewed_by: reviewerProfileId,
     reviewed_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   };

@@ -12,6 +12,7 @@ SET search_path = public
 AS $$
 DECLARE
   v_user_id UUID := auth.uid();
+  v_profile_id UUID;
   v_account_id UUID;
   v_role account_role_enum;
   v_full_name TEXT;
@@ -22,8 +23,8 @@ BEGIN
     RAISE EXCEPTION 'Unauthorized' USING ERRCODE = '42501';
   END IF;
 
-  SELECT account_id, account_role, full_name, email
-  INTO v_account_id, v_role, v_full_name, v_email
+  SELECT id, account_id, account_role, full_name, email
+  INTO v_profile_id, v_account_id, v_role, v_full_name, v_email
   FROM profiles
   WHERE user_id = v_user_id;
 
@@ -53,7 +54,7 @@ BEGIN
   INSERT INTO audit_logs (account_id, actor_id, action, entity_type, entity_id, details)
   VALUES (
     v_account_id,
-    v_user_id,
+    v_profile_id,
     'member.left',
     'profile',
     v_user_id::text,

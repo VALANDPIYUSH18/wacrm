@@ -81,11 +81,14 @@ RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $$
 BEGIN
-  IF NEW.phone_country IS NULL OR NEW.phone IS DISTINCT FROM OLD.phone THEN
-    NEW.phone_country := COALESCE(NULLIF(trim(NEW.phone_country), ''), public.derive_phone_country(NEW.phone));
-    IF NEW.phone IS DISTINCT FROM OLD.phone AND OLD.phone IS NOT NULL THEN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.phone_country IS NULL OR length(trim(NEW.phone_country)) = 0 THEN
       NEW.phone_country := public.derive_phone_country(NEW.phone);
     END IF;
+  ELSIF NEW.phone IS DISTINCT FROM OLD.phone THEN
+    NEW.phone_country := public.derive_phone_country(NEW.phone);
+  ELSIF NEW.phone_country IS NULL OR length(trim(NEW.phone_country)) = 0 THEN
+    NEW.phone_country := public.derive_phone_country(NEW.phone);
   END IF;
   RETURN NEW;
 END;
