@@ -153,3 +153,33 @@ This manual test suite provides exact browser verification steps, inputs, expect
 * **Test Action:** As agent, submit a price override request. Log in as admin and click "Approve".
 * **Expected UI:** Status transitions to "Approved". Audit entry displayed in audit log table.
 * **Database Check:** `approval_requests.status` updated to `approved`; entry written in `audit_logs`.
+
+### 22. Google OAuth Sign-In & Sign-Up
+* **URL:** `/login` and `/signup`
+* **Test Action:** Click "Continue with Google", complete Google consent flow, and inspect the post-login redirect.
+* **Expected UI:** User lands in the authenticated dashboard/inbox without redirecting back to `localhost`.
+* **Database Check:** New user triggers `public.handle_new_user()`, creating an account and membership row.
+
+### 23. Indian GSTIN Auto-Fill & Profile Provisioning
+* **URL:** `/signup` or `/settings`
+* **Test Action:** Enter a valid 15-character Indian GSTIN and trigger lookup (`GET /api/gst/lookup`), then submit (`POST /api/account/gst`).
+* **Expected UI:** Business legal/trade name and address fields auto-populate in the form before saving.
+* **Database Check:** Business GST profile fields persist on the workspace account (migration `048_gst_business_profile.sql`).
+
+### 24. 14-Day Growth Trial & Demo Data Seeder
+* **URL:** `/dashboard` or `/settings`
+* **Test Action:** On a newly provisioned workspace, activate the 14-day Growth trial and click the Demo Data Seeder action (`POST /api/demo/seed`).
+* **Expected UI:** Trial banner reflects active Growth plan status and sample contacts, conversations, and orders populate immediately.
+* **Database Check:** Demo records scoped via `is_account_member` RLS belong solely to the active workspace.
+
+### 25. Meta Account Health & 24h Message Limit Check
+* **URL:** `/settings` / Channels & Health Panel (`GET /api/meta/health`)
+* **Test Action:** Trigger Meta account health refresh and inspect the messaging tier/24h window indicator.
+* **Expected UI:** Facebook/Meta connection health and current daily messaging limit status display cleanly without raw API errors.
+* **Database Check:** Connected WhatsApp/Instagram/Messenger channel credentials match active workspace records.
+
+### 26. Preserved Saved Contact Names on Inbound WhatsApp
+* **URL:** `/inbox` & Webhook (`POST /api/webhook`)
+* **Test Action:** Manually rename an existing contact in CRM, then send an inbound WhatsApp message with a different profile `pushName` from that same phone number.
+* **Expected UI:** The CRM inbox continues to show the team-saved contact name rather than overwriting it with the WhatsApp profile name.
+* **Database Check:** `contacts.name` keeps the saved CRM value after inbound webhook processing.

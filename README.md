@@ -141,6 +141,10 @@ Full walkthrough with screenshots:
 Complete documentation in this repository:
 - [Complete Master Handbook](./docs/WACRM_COMPLETE_DOCUMENTATION.md) — Full architecture, features, migrations `001`–`048`, env vars, webhooks & commands
 - [Implementation Guide & User Stories](./docs/IMPLEMENTATION_GUIDE_AND_USER_STORIES.md) — Step-by-step setup & plain-English user stories
+- [User Quick Start](./docs/USER_QUICK_START.md) — End-user & Workspace Admin walkthrough (Signup/GSTIN, Trial, Demo Data, Inbox & Meta Health)
+- [Operations Runbook & Deployment](./docs/RUNBOOK_AND_DEPLOYMENT.md) — Production deployment checklist, `vercel.json` crons & incident recovery
+- [Database Schema Reference](./docs/DATABASE_SCHEMA.md) — Migrations `001`–`048`, RLS & `handle_new_user()` trigger guide
+- [Environment Variables Reference](./docs/ENVIRONMENT_VARIABLES.md) — Required, recommended, GSTIN & tuning variable matrix
 - [Public REST API Guide](./docs/public-api.md) — `/api/v1/*` endpoints & webhooks
 - [Feature Inventory](./docs/ACTUAL_FEATURE_INVENTORY.md), [Integration Status](./docs/INTEGRATION_STATUS.md), & [Route/DB Map](./docs/FRONTEND_BACKEND_DATABASE_MAP.md)
 

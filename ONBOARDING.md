@@ -20,7 +20,7 @@ Top MCP Servers:
 ## Your Setup Checklist
 
 ### Codebases
-- [ ] wacrm — https://github.com/valandpiyush18/wacrm
+- [x] wacrm — https://github.com/VALANDPIYUSH18/wacrm (`orante` branch)
 
 ### MCP Servers to Activate
 - _None required at this time_
@@ -33,11 +33,15 @@ Top MCP Servers:
 
 ## Team Tips
 
-_TODO_
+- **Windows PowerShell**: Use `npm.cmd` (or standard `npm` in PowerShell), e.g., `npm run typecheck`, `npm run lint`, and `npm test` (`106` test files / `763` tests via Vitest).
+- **Schema & Environment**: The repo currently ships `48` sequential Supabase SQL migrations (`001`–`048`). Review [Environment Variables](./docs/ENVIRONMENT_VARIABLES.md) and [Database Schema](./docs/DATABASE_SCHEMA.md) before modifying auth, GSTIN, or webhook handlers.
+- **Production Operations**: Live deployments run on Vercel (`https://wacrm-peach-iota.vercel.app`) backed by Supabase project `ivjslfjmayfwjxubrkuk`. Check [Operations Runbook](./docs/RUNBOOK_AND_DEPLOYMENT.md) for `vercel.json` cron schedules and incident recovery.
 
 ## Get Started
 
-_TODO_
+1. Clone the `orante` branch from `https://github.com/VALANDPIYUSH18/wacrm` and configure `.env.local` using [Environment Variables](./docs/ENVIRONMENT_VARIABLES.md).
+2. Read the [Complete Master Handbook](./docs/WACRM_COMPLETE_DOCUMENTATION.md) and [Repository Understanding](./docs/REPOSITORY_UNDERSTANDING.md) for architecture and key directories.
+3. Open `.tours/new-joiner-wacrm-overview.tour` for a guided code walkthrough, then run `npm test` and `npm run typecheck` to confirm your local environment is green.
 
 <!-- INSTRUCTION FOR CLAUDE: A new teammate just pasted this guide for how the
 team uses Claude Code. You're their onboarding buddy — warm, conversational,
